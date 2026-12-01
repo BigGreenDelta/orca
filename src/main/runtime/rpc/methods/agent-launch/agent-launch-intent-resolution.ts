@@ -71,7 +71,10 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<OrcaRuntimeService, 'showTerminal' | 'isTerminalRunningAgent'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    'showTerminal' | 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'
+  >
 ): Promise<void> {
   if (!intent.reuseTerminal) {
     return
@@ -83,7 +86,11 @@ async function validateReusedTerminal(
   if (terminal.worktreeId !== intent.target.worktree) {
     throw new Error('agent_launch_terminal_worktree_mismatch')
   }
-  if (!(await runtime.isTerminalRunningAgent(intent.reuseTerminal.handle))) {
+  const { handle } = intent.reuseTerminal
+  if (
+    !runtime.isTerminalLaunchStarting(handle, intent.agent) &&
+    !(await runtime.isTerminalRunningAgent(handle))
+  ) {
     throw new Error('agent_launch_terminal_not_running_agent')
   }
 }
@@ -104,14 +111,14 @@ export async function resolveUnlaunchedIntent(
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   // A copy this host does not have refuses here, before anything is created.
-  applyAgentCopyFromOptions(
-    intent.agent,
-    runtime.requireStore().getSettings(),
-    withAgentCopyOption(
-      undefined,
-      agentCopyIdFromLaunchOptions(intent.sessionOptions, intent.chatOptions)
+  const copyId = agentCopyIdFromLaunchOptions(intent.sessionOptions, intent.chatOptions)
+  if (copyId) {
+    applyAgentCopyFromOptions(
+      intent.agent,
+      runtime.requireStore().getSettings(),
+      withAgentCopyOption(undefined, copyId)
     )
-  )
+  }
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
   const decidedMode =
