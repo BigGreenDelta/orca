@@ -5,6 +5,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { applyAgentCopyById } from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -76,6 +77,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  startupPrompt?: string
+  onStartupPromptCarry?: (carried: boolean) => void
   taskId: string
   effects: WorkerEffect[]
 }): Promise<RuntimeTerminalCreate> {
@@ -84,6 +87,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     startupAgent: args.agent,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
+    ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
+    ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.
@@ -115,10 +120,15 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
-        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
-          ...requested,
-          model: requested.model
-        })
+        // A copy's own saved effort for the model, as a chat founded as that copy would seed it.
+        structuredLaunchModelSeedOptions(
+          applyAgentCopyById(
+            args.runtime.requireStore().getSettings(),
+            args.launchPreferences?.agentCopy
+          ),
+          args.agent,
+          { ...requested, model: requested.model }
+        )
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
@@ -226,6 +236,52 @@ export function monitorWorkerSetup(args: {
       args.runtime.notifyMessageArrived(message.to_handle, message.type)
     })
     .catch(() => undefined)
+}
+
+export function createWorkerTerminalBinder(args: {
+  runtime: OrcaRuntimeService
+  setupStage: {
+    db: OrchestrationDb
+    dispatchId: string
+    worktreeId: string
+    terminalHandle: string
+    setup: WorkerSetupReceipt
+    effects: WorkerEffect[]
+  }
+  authority:
+    | {
+        readonly paneKey: string | null
+        readonly processIncarnation: string | null
+        readonly launchTokenHash?: string
+        readonly hostScope?: string
+      }
+    | undefined
+  external: boolean
+  sleptProcessIncarnation: string | null | undefined
+  retained: { assertStarting: (dispatchId: string) => void } | undefined
+}): () => void {
+  const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
+  let bound = false
+  return () => {
+    if (bound) {
+      return
+    }
+    if (args.retained) {
+      args.retained.assertStarting(dispatchId)
+    } else {
+      db.prepareStartingWorkerAuthority({
+        dispatchId,
+        handle: terminalHandle,
+        ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
+        worktreeId,
+        effects,
+        setupState: setup.state,
+        terminalOwnership: args.external ? 'external' : 'created',
+        sleptProcessIncarnation: args.sleptProcessIncarnation
+      })
+    }
+    bound = true
+  }
 }
 
 /** Only an explicit unknown is one: a local start runs in this process, so its errors are known failures. */

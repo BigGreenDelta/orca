@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
 import { createDaemonPtyEnvironment } from './spawn-environment'
+import type { PtySubprocessOptions } from './pty-subprocess'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -23,7 +24,7 @@ it('drops the inherited Chromium crashpad pipe but keeps an explicit one (#19792
 
 it.skipIf(process.platform !== 'win32')(
   'exports the pane handle from a daemon PowerShell PTY (#49580)',
-  () => {
+  async () => {
     const opts = {
       sessionId: 'pane',
       cols: 80,
@@ -33,10 +34,33 @@ it.skipIf(process.platform !== 'win32')(
       env: { ORCA_TERMINAL_HANDLE: 'term_daemon', ORCA_RUNTIME_SOURCE_ID: 'install-1' }
     }
     const env = createDaemonPtyEnvironment(opts)
-    createPtyShellLaunchPlan(opts, env)
+    await createPtyShellLaunchPlan(opts, env)
 
     expect(env.WSLENV?.split(':')).toEqual(
       expect.arrayContaining(['ORCA_TERMINAL_HANDLE/u', 'ORCA_RUNTIME_SOURCE_ID/u'])
     )
   }
 )
+
+it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping caller overrides', async () => {
+  vi.stubEnv('DISABLE_AUTO_UPDATE', undefined)
+  const launchEnv = async (
+    opts: Partial<PtySubprocessOptions>
+  ): Promise<Record<string, string>> => {
+    const spawn = { sessionId: 'pane', cols: 80, rows: 24, ...opts }
+    const env = createDaemonPtyEnvironment(spawn)
+    await createPtyShellLaunchPlan(spawn, env)
+    return env
+  }
+
+  expect((await launchEnv({ command: 'codex' })).DISABLE_AUTO_UPDATE).toBe('true')
+  expect((await launchEnv({})).DISABLE_AUTO_UPDATE).toBeUndefined()
+  expect(
+    (await launchEnv({ command: 'codex', envToDelete: ['DISABLE_AUTO_UPDATE'] }))
+      .DISABLE_AUTO_UPDATE
+  ).toBeUndefined()
+  expect(
+    (await launchEnv({ command: 'codex', env: { DISABLE_AUTO_UPDATE: 'false' } }))
+      .DISABLE_AUTO_UPDATE
+  ).toBe('false')
+})
