@@ -4,10 +4,11 @@ import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
   isPosixPwshShell,
-  POSIX_PWSH_LOGIN_ARG,
+  posixPwshCommandArgs,
   resolvePosixPaneShellPathBy
 } from '../../pty/shell-startup/posix-pwsh'
 import {
+  PROBE_MARKER_ENV_VAR,
   resolveProfileLoadingFallbackShell,
   resolveProfileLoadingShell,
   withLaunchPath
@@ -91,16 +92,7 @@ function shellProbe(shell: string): ShellProbe | null {
   if (process.platform !== 'win32') {
     if (isPosixPwshShell(shell)) {
       // pwsh rejects -ilc.
-      return {
-        args: [
-          POSIX_PWSH_LOGIN_ARG,
-          '-NoLogo',
-          '-NonInteractive',
-          '-Command',
-          POSIX_POWERSHELL_ENVIRONMENT_DUMP
-        ],
-        output: 'powershell'
-      }
+      return { args: posixPwshCommandArgs(POSIX_POWERSHELL_ENVIRONMENT_DUMP), output: 'powershell' }
     }
     const command =
       `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
@@ -180,7 +172,14 @@ async function spawnShellAndReadEnvironment(
   return new Promise((resolve) => {
     let settled = false
     const chunks: Buffer[] = []
-    const child = spawnProcess({ program, args: probe.args, env, detached: shellProbeDetached() })
+    const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
+    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    const child = spawnProcess({
+      program,
+      args: probe.args,
+      env: childEnv,
+      detached: shellProbeDetached()
+    })
     const lifetime = bindShellProbeLifetime(child)
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       if (settled) {
@@ -207,11 +206,14 @@ async function spawnShellAndReadEnvironment(
     child.on('error', () => finish(null))
     child.on('close', () => {
       const output = Buffer.concat(chunks)
-      finish(
+      const parsed =
         probe.output === 'powershell'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
-      )
+      if (parsed && !hadProbeMarker) {
+        delete parsed[PROBE_MARKER_ENV_VAR]
+      }
+      finish(parsed)
     })
   })
 }
