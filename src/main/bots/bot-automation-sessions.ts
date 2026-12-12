@@ -23,6 +23,7 @@ import { botHomes } from '../../shared/bots/bot-home-of'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { automationHome } from './bot-conversation-acts-for'
+import { hasPersonalSend } from './bot-chat-personal-send'
 import { closeSupersededLooks } from './bot-superseded-look-close'
 import { isBotSessionThreadLinked } from './bot-chat-replacement'
 import { botHomeRootOf } from './bot-home-chat-name'
@@ -266,12 +267,14 @@ async function reconcileLimitedBackgroundRuns(
   for (const failedId of stale) {
     tracked.delete(failedId)
   }
-  if (eligible.length > 0) {
-    await closeSupersededLooks(host, eligible)
-    for (const failedId of eligible) {
-      if (!host.deps.store.isSessionInBackground(failedId)) {
-        tracked.delete(failedId)
-      }
+  for (const failedId of eligible) {
+    if (await hasPersonalSend(host, failedId)) {
+      tracked.delete(failedId)
+      continue
+    }
+    await closeSupersededLooks(host, [failedId])
+    if (!host.deps.store.isSessionInBackground(failedId)) {
+      tracked.delete(failedId)
     }
   }
   if (tracked.size === 0 && byAutomation?.get(automationId) === tracked) {

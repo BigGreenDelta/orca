@@ -9,7 +9,7 @@ import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
-import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
+import { hasPersonalSend } from './bot-chat-personal-send'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -142,35 +142,19 @@ export function newestItemCloseAt(
 const reopenedSince = (record: Pick<AgentSessionRecord, 'reopenedAt'>, closedAt: number) =>
   (record.reopenedAt ?? 0) > closedAt
 
-/** A person's message keeps the conversation in Chats even after later mail or item completions. */
-async function hasPersonalSend(
-  host: StructuredAgentSessionHost,
-  sessionId: OrcaSessionId
-): Promise<boolean> {
-  try {
-    // A reader-pool read: host.journalReads would open an unloaded conversation.
-    const sentAt = await journalSqlReads(
-      host.deps.journalDatabase.readers,
-      sessionId
-    ).latestPersonAcceptedAt()
-    return sentAt !== null
-  } catch {
-    // A legacy or unreadable journal cannot establish that the chat was unattended.
-    return true
-  }
-}
-
-export async function taskChatInUse(
+export async function finishedChatInUse(
   host: StructuredAgentSessionHost,
   store: AgentSessionRecordReader,
   sessionId: OrcaSessionId,
-  closedAt: number
+  closedAt?: number
 ): Promise<boolean> {
-  const live = resolveLineageRunningSession(store, sessionId)
-  return (
-    (live.kind === 'here' && reopenedSince(live.record, closedAt)) ||
-    hasPersonalSend(host, sessionId)
-  )
+  if (closedAt !== undefined) {
+    const live = resolveLineageRunningSession(store, sessionId)
+    if (live.kind === 'here' && reopenedSince(live.record, closedAt)) {
+      return true
+    }
+  }
+  return hasPersonalSend(host, sessionId)
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
@@ -228,7 +212,7 @@ export async function closeIdleFinishedChat(
       if (
         withOpenItems.length > 0 ||
         taskClosedAt === null ||
-        (await taskChatInUse(host, store, sessionId, taskClosedAt))
+        (await finishedChatInUse(host, store, sessionId, taskClosedAt))
       ) {
         return false
       }

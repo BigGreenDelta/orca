@@ -25,7 +25,7 @@ import {
   newestItemCloseAt,
   QUIET_BOT_CHAT_CLOSE_MS,
   sideChatOwesNothingSync,
-  taskChatInUse,
+  finishedChatInUse,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
 import { isHeldInChatTab } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -199,8 +199,8 @@ export async function closeFinishedBotChatsOnStart(
       bot
         ? !chat ||
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
-          // A task chat still in use stays open, so it takes no slot.
-          (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
+          // Check before charging a slot and again after the item reads, in case a person replied.
+          (!chat.backgroundRun && (await finishedChatInUse(host, reader, chat.sessionId, closedAt)))
         : isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs) ||
           host.reads.subscriberCount(sessionId) > 0
     ) {
