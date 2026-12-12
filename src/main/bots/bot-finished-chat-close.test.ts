@@ -45,6 +45,8 @@ import {
   asStub,
   asyncItemsRemote,
   attachChat,
+  attachFinishedBackgroundChats,
+  attachPersonalBackgroundChats,
   BG_TASK_CHAT,
   BOT_ACTOR,
   botLoc,
@@ -837,19 +839,18 @@ describe('closeFinishedBotChat', () => {
     expect([place(TASK_CHAT), place(BG_TASK_CHAT)]).toEqual(['closed', 'closed'])
   })
 
-  const attachFinishedBackgroundChats = async (
-    r: QueuedMessageTestRig,
-    store: BotItemsStore,
-    botId: string,
-    chats: readonly OrcaSessionId[],
-    closedAt?: number
-  ) => {
-    for (const chat of chats) {
-      expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
-      await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
-      addDoneItem(store, botId, chat, 'Ship PR', closedAt)
-    }
-  }
+  it('skips 200 personal quiet chats before spending the startup close budget', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime } = await setup(TASK_CHAT, () => clock)
+    await background(r)
+    clock += 60_000
+    const personal = newerChats(200)
+    await attachPersonalBackgroundChats(r, personal)
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
+    expectTabPlace(TASK_CHAT, 'closed')
+    expect(personal.every((id) => r.store.isSessionInBackground(id))).toBe(true)
+  })
 
   it('spends the host-start bound on the most recently used finished chats', async () => {
     let clock = HOST_TEST_NOW

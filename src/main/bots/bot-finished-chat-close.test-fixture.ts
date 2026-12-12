@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -6,7 +7,10 @@ import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-sess
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { QUEUED_RIG_CALLER } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
   hostTestAttachParams,
@@ -153,4 +157,40 @@ export const addOpenItem = (
     },
     actor
   ).uid
+}
+
+export const attachFinishedBackgroundChats = async (
+  r: QueuedMessageTestRig,
+  store: BotItemsStore,
+  botId: string,
+  chats: readonly OrcaSessionId[],
+  closedAt?: number
+) => {
+  for (const chat of chats) {
+    expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
+    addDoneItem(store, botId, chat, 'Ship PR', closedAt)
+  }
+}
+
+export async function attachPersonalBackgroundChats(
+  r: QueuedMessageTestRig,
+  chats: readonly OrcaSessionId[]
+) {
+  for (const sessionId of chats) {
+    const threadId = `thread-${sessionId}`
+    expect(await attachChat(r.host, sessionId, threadId)).toMatchObject({ ok: true })
+    const clientMessageId = await r.workingSend({ sessionId })
+    await r.host.settleLateDispatch({
+      sessionId,
+      clientMessageId,
+      providerIdentity: {
+        provider: 'codex',
+        threadId,
+        turnId: `turn-${clientMessageId}`,
+        ordinal: 0
+      }
+    })
+    await r.host.setSessionTabVisibility(sessionId, false, undefined, { background: true })
+  }
 }
