@@ -40,6 +40,12 @@ export function isCustomAppSchemeUrl(url: string): boolean {
   )
 }
 
+// A failed dialog, or a link no installed app handles, is not a crash: left unhandled it would be
+// recorded as a fatal main-process error. Log it and drop the click.
+function logFailedHandoff(error: unknown): void {
+  console.warn('[links] external handoff failed:', error)
+}
+
 /** Keep remote documents from inheriting an Orca window's privileged preload. */
 export function installPrivilegedWindowNavigationPolicy(contents: WebContents): void {
   const handoff = (url: string): void => {
@@ -53,14 +59,12 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
         contents,
         url: externalUrl,
         store: mainProcessState.store
-      }).then((open) => {
-        if (open) {
-          void shell.openExternal(externalUrl)
-        }
       })
+        .then((open) => (open ? shell.openExternal(externalUrl) : undefined))
+        .catch(logFailedHandoff)
       return
     }
-    void shell.openExternal(externalUrl)
+    void shell.openExternal(externalUrl).catch(logFailedHandoff)
   }
 
   contents.setWindowOpenHandler(({ url }) => {
