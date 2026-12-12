@@ -33761,5 +33761,13 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "links": {
+    "appSchemeHandoff": {
+      "open": "Open",
+      "cancel": "Cancel",
+      "message": "Open {{url}} outside Orca?",
+      "alwaysOpen": "Always open {{scheme}} links without asking"
+    }
   }
 }

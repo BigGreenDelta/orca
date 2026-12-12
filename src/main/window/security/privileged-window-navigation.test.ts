@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { normalizePrivilegedExternalUrl } from './privileged-window-navigation'
+import {
+  isCustomAppSchemeUrl,
+  normalizePrivilegedExternalUrl
+} from './privileged-window-navigation'
 
 describe('normalizePrivilegedExternalUrl', () => {
   it('allows exact Orca support mailto and safe http(s) URLs', () => {
@@ -25,6 +28,7 @@ describe('normalizePrivilegedExternalUrl', () => {
     ).toBeNull()
     expect(normalizePrivilegedExternalUrl('javascript:alert(1)')).toBeNull()
     expect(normalizePrivilegedExternalUrl('file:///etc/passwd')).toBeNull()
+    expect(normalizePrivilegedExternalUrl('filesystem:/home/x/file.md')).toBeNull()
   })
 
   it('hands custom app schemes like steam:// to the desktop', () => {
@@ -38,5 +42,25 @@ describe('normalizePrivilegedExternalUrl', () => {
   it('does not hand Windows drive paths to the desktop as schemes', () => {
     expect(normalizePrivilegedExternalUrl('C:/Windows/System32/calc.exe')).toBeNull()
     expect(normalizePrivilegedExternalUrl('c:\\Windows\\System32\\calc.exe')).toBeNull()
+  })
+})
+
+describe('isCustomAppSchemeUrl', () => {
+  it('accepts app schemes like steam:// for consent-gated handoff', () => {
+    expect(isCustomAppSchemeUrl('steam://store/1355090')).toBe(true)
+    expect(isCustomAppSchemeUrl('Steam://Run/123')).toBe(true)
+  })
+
+  it('rejects HTTP(S), mailto, renderer-internal, script and drive-path URLs', () => {
+    expect(isCustomAppSchemeUrl('https://console.onorca.dev')).toBe(false)
+    expect(isCustomAppSchemeUrl('mailto:help@stably.ai')).toBe(false)
+    expect(isCustomAppSchemeUrl('about:blank')).toBe(false)
+    expect(isCustomAppSchemeUrl('blob:https://example.com/x')).toBe(false)
+    expect(isCustomAppSchemeUrl('data:text/html,x')).toBe(false)
+    expect(isCustomAppSchemeUrl('file:///etc/passwd')).toBe(false)
+    expect(isCustomAppSchemeUrl('filesystem:/home/x/file.md')).toBe(false)
+    expect(isCustomAppSchemeUrl('javascript:alert(1)')).toBe(false)
+    expect(isCustomAppSchemeUrl('vbscript:msgbox(1)')).toBe(false)
+    expect(isCustomAppSchemeUrl('C:/Windows/System32/calc.exe')).toBe(false)
   })
 })

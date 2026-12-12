@@ -1,0 +1,70 @@
+import { BrowserWindow, type WebContents } from 'electron'
+import { translateMain } from '../../i18n/main-i18n'
+import {
+  canConfirmInWindow,
+  confirmPluginAction
+} from '../../plugins/consent/plugin-action-confirmation'
+// oxlint-disable-next-line no-restricted-imports -- the handoff dialog runs in the main process and commits the remembered scheme through the Store, like plugin external-host grants do
+import type { Store } from '../../persistence/loading-store/store'
+
+type GrantStore = Pick<Store, 'getSettings' | 'updateSettings'>
+
+function grantedSchemes(store: GrantStore): readonly string[] {
+  const grants = store.getSettings().appSchemeHandoffGrants
+  return Array.isArray(grants) ? grants : []
+}
+
+function rememberScheme(store: GrantStore, scheme: string): void {
+  const grants = new Set([...grantedSchemes(store), scheme])
+  store.updateSettings({ appSchemeHandoffGrants: [...grants] })
+}
+
+/** Lowercased `steam:` form of a URL's scheme, or null when it does not parse. */
+function schemeOf(url: string): string | null {
+  try {
+    return new URL(url).protocol.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A custom app scheme link (steam://store/1355090) leaves Orca on the person's first click per
+ * scheme: they confirm the handoff, optionally ticking "remember my choice" so later clicks hand
+ * off silently. With no visible window to confirm in, nothing is handed off (the same rule plugin
+ * external opens follow), and a click then does nothing rather than opening unasked.
+ */
+export async function confirmAppSchemeHandoff(input: {
+  contents: WebContents
+  url: string
+  store: GrantStore | null
+}): Promise<boolean> {
+  const scheme = schemeOf(input.url)
+  if (input.store !== null && scheme !== null && grantedSchemes(input.store).includes(scheme)) {
+    return true
+  }
+  const window = BrowserWindow.fromWebContents(input.contents)
+  if (!canConfirmInWindow(window)) {
+    return false
+  }
+  const { answer, remember } = await confirmPluginAction(window, {
+    confirmLabel: translateMain('links.appSchemeHandoff.open', 'Open'),
+    cancelLabel: translateMain('links.appSchemeHandoff.cancel', 'Cancel'),
+    message: translateMain('links.appSchemeHandoff.message', 'Open {{url}} outside Orca?', {
+      url: input.url
+    }),
+    checkboxLabel: translateMain(
+      'links.appSchemeHandoff.alwaysOpen',
+      'Always open {{scheme}} links without asking',
+      // Display form drops the protocol colon: "Always open steam links…".
+      { scheme: scheme?.slice(0, -1) ?? input.url }
+    )
+  })
+  if (answer !== 'allowed') {
+    return false
+  }
+  if (remember && input.store !== null && scheme !== null) {
+    rememberScheme(input.store, scheme)
+  }
+  return true
+}

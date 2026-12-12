@@ -1,17 +1,19 @@
 import { shell, type WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
+import { mainProcessState } from '../../startup/main-process-state'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
+import { confirmAppSchemeHandoff } from './app-scheme-handoff'
 
 // Allow only Orca's plain support address (no query string, headers, or other recipients).
 const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
 
 // App schemes like steam://store/1355090 hand off to the desktop like HTTP(S) does. Internal
-// schemes stay in the renderer: file: in sandboxed previews, data:/blob:/about: are renderer-
-// internal, javascript:/vbscript: carry script. mailto: keeps its existing allow-list above.
-// Two-letter minimum: a one-letter scheme is a Windows drive path (C:/x.exe), which
-// shell.openExternal would launch.
+// schemes stay in the renderer: file:/filesystem: in sandboxed previews and File System Access,
+// data:/blob:/about: are renderer-internal, javascript:/vbscript: carry script. mailto: keeps its
+// existing allow-list above. Two-letter minimum: a one-letter scheme is a Windows drive path
+// (C:/x.exe), which shell.openExternal would launch.
 const CUSTOM_SCHEME_URL = /^[a-z][a-z0-9+.-]+:/i
-const NON_HANDOFF_SCHEMES = /^(?:about|blob|data|file|javascript|mailto|vbscript):/i
+const NON_HANDOFF_SCHEMES = /^(?:about|blob|data|file|filesystem|javascript|mailto|vbscript):/i
 
 export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim()
@@ -22,19 +24,47 @@ export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
   if (browserUrl !== null) {
     return browserUrl
   }
-  if (CUSTOM_SCHEME_URL.test(trimmed) && !NON_HANDOFF_SCHEMES.test(trimmed)) {
+  if (isCustomAppSchemeUrl(trimmed)) {
     return trimmed
   }
   return null
 }
 
+/** True for app schemes (steam://) that hand off to the desktop, as opposed to HTTP(S), the
+ *  renderer-internal schemes and script schemes that never leave the window. */
+export function isCustomAppSchemeUrl(url: string): boolean {
+  return (
+    CUSTOM_SCHEME_URL.test(url) &&
+    !NON_HANDOFF_SCHEMES.test(url) &&
+    normalizeExternalBrowserUrl(url) === null
+  )
+}
+
 /** Keep remote documents from inheriting an Orca window's privileged preload. */
 export function installPrivilegedWindowNavigationPolicy(contents: WebContents): void {
-  contents.setWindowOpenHandler(({ url }) => {
+  const handoff = (url: string): void => {
     const externalUrl = normalizePrivilegedExternalUrl(url)
-    if (externalUrl) {
-      void shell.openExternal(externalUrl)
+    if (!externalUrl) {
+      return
     }
+    if (isCustomAppSchemeUrl(externalUrl)) {
+      // The first click per scheme asks; the dialog's checkbox remembers the choice after.
+      void confirmAppSchemeHandoff({
+        contents,
+        url: externalUrl,
+        store: mainProcessState.store
+      }).then((open) => {
+        if (open) {
+          void shell.openExternal(externalUrl)
+        }
+      })
+      return
+    }
+    void shell.openExternal(externalUrl)
+  }
+
+  contents.setWindowOpenHandler(({ url }) => {
+    handoff(url)
     return { action: 'deny' }
   })
 
@@ -43,10 +73,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     if (isRendererDocumentNavigation(contents.getURL(), url)) {
       return
     }
-    const externalUrl = normalizePrivilegedExternalUrl(url)
-    if (externalUrl) {
-      void shell.openExternal(externalUrl)
-    }
+    handoff(url)
     event.preventDefault()
   })
 }
