@@ -1,3 +1,4 @@
+// @protected-copy: a plugin language pack must not reword what the person is asked to allow.
 import { BrowserWindow, type WebContents } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import {
