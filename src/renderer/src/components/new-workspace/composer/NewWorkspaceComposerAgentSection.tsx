@@ -1,4 +1,8 @@
 import React from 'react'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
 import type AgentCombobox from '@/components/agent/AgentCombobox'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -17,9 +21,10 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
-  | 'agentRows'
   | 'agentCopy'
   | 'onAgentCopyChange'
+  | 'detectedAgentIds'
+  | 'disabledTuiAgents'
   | 'onOpenAgentSettings'
   | 'createDisabled'
   | 'onCreate'
@@ -36,6 +41,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
 export function NewWorkspaceComposerAgentSection({
   quickAgent,
   agentSurfaceRows,
+  detectedAgentIds,
+  disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
   onQuickAgentChange,
@@ -53,6 +60,20 @@ export function NewWorkspaceComposerAgentSection({
   const t = useTranslate()
   // A picked copy can open elsewhere than its base agent; the field says where the launch goes.
   const copyRoute = agentCopy ? agentSurfaceRows?.selection.choice?.route : undefined
+  const pending = agentSurfaceRows?.model.state === 'loading'
+  const getPendingEntries = React.useCallback(() => {
+    const agents = listedAgentIds({
+      detected: detectedAgentIds ?? TUI_AGENT_AUTO_PICK_ORDER,
+      disabled: disabledTuiAgents
+    })
+    return agentPickerEntriesFromRows(
+      agents.map((agent) => ({ kind: 'terminal', agent })),
+      agents,
+      () => ({ terminal: {}, structured: {} }),
+      getAgentLabel,
+      defaultTuiAgent
+    )
+  }, [detectedAgentIds, disabledTuiAgents, defaultTuiAgent])
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
@@ -88,6 +109,7 @@ export function NewWorkspaceComposerAgentSection({
           value={agentPickerDraft}
           cli={agentSurfaceRows?.selection.cli === true}
           shownSurface={copyRoute && (copyRoute === 'terminal-tui' ? 'terminal' : 'chat')}
+          getPendingEntries={pending ? getPendingEntries : undefined}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}
           emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}

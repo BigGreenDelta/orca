@@ -143,7 +143,7 @@ export function AgentLaunchPickerMenu({
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, value?.agent)
+  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent])
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => agentPickerEntryKey(entry) === activeSetup.entryKey)
