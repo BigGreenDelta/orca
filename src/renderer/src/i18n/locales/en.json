@@ -33766,7 +33766,7 @@
     "appSchemeHandoff": {
       "open": "Open",
       "cancel": "Cancel",
-      "message": "Open {{url}} outside Orca?",
+      "message": "Open this {{scheme}} link outside Orca?",
       "alwaysOpen": "Always open {{scheme}} links without asking"
     }
   }

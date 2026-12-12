@@ -65,6 +65,31 @@ describe('confirmAppSchemeHandoff', () => {
     expect(store.getSettings().appSchemeHandoffGrants).toBeUndefined()
   })
 
+  it('names the scheme in the message and puts the URL in the detail', async () => {
+    await confirmAppSchemeHandoff({ contents, url: steamUrl, store: fakeStore(undefined) })
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        message: 'Open this steam link outside Orca?',
+        detail: steamUrl,
+        checkboxLabel: 'Always open steam links without asking'
+      })
+    )
+  })
+
+  it('truncates a long URL in the detail', async () => {
+    const longUrl = `steam://store/1355090?q=${'x'.repeat(1000)}`
+    await confirmAppSchemeHandoff({ contents, url: longUrl, store: fakeStore(undefined) })
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        message: 'Open this steam link outside Orca?',
+        // truncatedUrl keeps 299 characters and an ellipsis: 300 in all.
+        detail: `${longUrl.slice(0, 299)}…`
+      })
+    )
+  })
+
   it('remembers the scheme when the checkbox is ticked', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: true })
     const store = fakeStore(undefined)

@@ -5,6 +5,7 @@ import {
   canConfirmInWindow,
   confirmPluginAction
 } from '../../plugins/consent/plugin-action-confirmation'
+import { truncatedUrl } from '../../plugins/panels/desktop-actions/plugin-external-open-consent'
 // oxlint-disable-next-line no-restricted-imports -- the handoff dialog runs in the main process and commits the remembered scheme through the Store, like plugin external-host grants do
 import type { Store } from '../../persistence/loading-store/store'
 
@@ -64,6 +65,9 @@ export function confirmAppSchemeHandoff(input: HandoffRequest): Promise<boolean>
 }
 
 async function askAppSchemeHandoff(input: HandoffRequest, scheme: string | null): Promise<boolean> {
+  // The message names the scheme without its colon ("Open this steam link outside Orca?"); the
+  // URL itself goes in the detail line, truncated, as the plugin external-open consent does.
+  const displayScheme = scheme?.slice(0, -1) ?? truncatedUrl(input.url)
   const window = BrowserWindow.fromWebContents(input.contents)
   if (!canConfirmInWindow(window)) {
     return false
@@ -71,14 +75,18 @@ async function askAppSchemeHandoff(input: HandoffRequest, scheme: string | null)
   const { answer, remember } = await confirmPluginAction(window, {
     confirmLabel: translateMain('links.appSchemeHandoff.open', 'Open'),
     cancelLabel: translateMain('links.appSchemeHandoff.cancel', 'Cancel'),
-    message: translateMain('links.appSchemeHandoff.message', 'Open {{url}} outside Orca?', {
-      url: input.url
-    }),
+    message: translateMain(
+      'links.appSchemeHandoff.message',
+      'Open this {{scheme}} link outside Orca?',
+      {
+        scheme: displayScheme
+      }
+    ),
+    detail: truncatedUrl(input.url),
     checkboxLabel: translateMain(
       'links.appSchemeHandoff.alwaysOpen',
       'Always open {{scheme}} links without asking',
-      // Display form drops the protocol colon: "Always open steam links…".
-      { scheme: scheme?.slice(0, -1) ?? input.url }
+      { scheme: displayScheme }
     )
   })
   if (answer !== 'allowed') {
