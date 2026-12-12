@@ -77,14 +77,18 @@ export function readJournalDomainTurnRanSince(
   )
 }
 
-/** When the agent was handed (else submitted) its newest accepted send admitted as a person's
- *  (`admitted_personal`: user-sourced, or a client send with no source); null when none. */
+/** A new chat's opening prompt is admitted as personal even when an automation started it.
+ *  After handover the original body may live only on the message item. */
 export function readJournalDomainLatestPersonAcceptedAt(scope: JournalSqlScope): number | null {
   const row = scope.db
     .prepare(`SELECT COALESCE(CASE WHEN json_valid(payload_json)
       THEN json_extract(payload_json,'$.handedOverAt') END, submitted_at) AS sent_at
-    FROM journal_submission_attempts
+    FROM journal_submission_attempts AS attempt
     WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+      AND (CASE WHEN admission_body_json IS NOT NULL THEN json_extract(admission_body_json,'$.origin')
+        ELSE (SELECT json_extract(item.payload_json,'$.body.origin') FROM journal_items AS item
+          WHERE item.session_id=attempt.session_id AND item.epoch=attempt.epoch AND item.item_id=attempt.item_id)
+        END) IS NOT 'automation-run'
     ORDER BY accepted_sequence DESC LIMIT 1`)
     .get(...scope.prefix)
   return row ? Number(row.sent_at) : null

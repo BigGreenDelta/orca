@@ -138,14 +138,28 @@ export function newestItemCloseAt(
   return closedAt.length === 0 ? null : Math.max(...closedAt)
 }
 
-/** Any reopen counts, also one Orca makes to deliver a prompt to a closed chat: the chat then stays
- *  until a later item closes in it. Closing its tab backgrounds a bot chat rather than closing it,
- *  so it then waits in the bot's Activity until the 7-day quiet close. */
+/** Reopening a mail-only chat also protects it until a later item finishes. */
 const reopenedSince = (record: Pick<AgentSessionRecord, 'reopenedAt'>, closedAt: number) =>
   (record.reopenedAt ?? 0) > closedAt
 
-/** Whether a finished task chat whose newest item closed at `closedAt` is in use again: since then
- *  its tab was reopened or the agent took a person's send. */
+/** A person's message keeps the conversation in Chats even after later mail or item completions. */
+async function hasPersonalSend(
+  host: StructuredAgentSessionHost,
+  sessionId: OrcaSessionId
+): Promise<boolean> {
+  try {
+    // A reader-pool read: host.journalReads would open an unloaded conversation.
+    const sentAt = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).latestPersonAcceptedAt()
+    return sentAt !== null
+  } catch {
+    // A legacy or unreadable journal cannot establish that the chat was unattended.
+    return true
+  }
+}
+
 export async function taskChatInUse(
   host: StructuredAgentSessionHost,
   store: AgentSessionRecordReader,
@@ -153,21 +167,10 @@ export async function taskChatInUse(
   closedAt: number
 ): Promise<boolean> {
   const live = resolveLineageRunningSession(store, sessionId)
-  if (live.kind === 'here' && reopenedSince(live.record, closedAt)) {
-    return true
-  }
-  try {
-    // A reader-pool read: host.journalReads would open an unloaded conversation.
-    const sentAt = await journalSqlReads(
-      host.deps.journalDatabase.readers,
-      sessionId
-    ).latestPersonAcceptedAt()
-    return sentAt !== null && sentAt > closedAt
-  } catch {
-    // Also a legacy chat not yet converted to SQL ("needs conversion"): its sends are unknown, so
-    // it stays open until conversion.
-    return true
-  }
+  return (
+    (live.kind === 'here' && reopenedSince(live.record, closedAt)) ||
+    hasPersonalSend(host, sessionId)
+  )
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
@@ -244,6 +247,9 @@ export async function closeIdleFinishedChat(
     } catch {
       return false
     }
+  }
+  if (why === 'quiet' && !backgroundRun && (await hasPersonalSend(host, sessionId))) {
+    return false
   }
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return false

@@ -10,11 +10,14 @@ import {
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
-  HOST_TEST_THREAD
+  HOST_TEST_THREAD,
+  hostTestMessage,
+  hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -549,6 +552,29 @@ describe('closeFinishedBotChat', () => {
     await eventually(async () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
+  })
+
+  it('still retires unattended automation chats whose opening prompt was admitted as user input', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime } = await setup(TASK_CHAT, () => clock)
+    await background(r)
+    const body = hostTestMessage('Weekly check')
+    const id = hostTestOperationId()
+    // Founding a session admits its opening prompt as a client send, including scheduled prompts.
+    const sent = await r.host.send(QUEUED_RIG_CALLER, {
+      envelope: r.envelope({ body }, 'agentSession.send', id),
+      body: { ...body, origin: 'automation-run' },
+      userSend: true
+    })
+    expect(sent).toMatchObject({ ok: true })
+    await eventually(() =>
+      expect(r.dispatch.mock.calls.some(([call]) => call.clientMessageId === id)).toBe(true)
+    )
+    await r.settleAccepted(id, 'scheduled')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeQuietBotChats(runtime, clock)).toBe(1)
+    expectTabPlace(TASK_CHAT, 'closed')
   })
 
   it('retains a personal chat in Chats across idle release and quiet sweeps without restoring a closed tab', async () => {
