@@ -29,6 +29,8 @@ describe('commentMarkdownUrlTransform', () => {
     expect(commentMarkdownUrlTransform('data:text/html,x', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('vbscript:msgbox(1)', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('filesystem:/home/x', 'href', anchorNode)).toBe('')
+    expect(commentMarkdownUrlTransform('orca-media://x/y', 'href', anchorNode)).toBe('')
+    expect(commentMarkdownUrlTransform('ORCA-Preview://x/y', 'href', anchorNode)).toBe('')
   })
 
   it('does not treat Windows drive paths as app schemes', () => {

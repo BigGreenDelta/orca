@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { DOC_PREVIEW_SCHEME } from '../../../shared/document-preview/doc-preview-scheme'
+import { PRIVILEGED_CUSTOM_SCHEMES } from '../../startup/chromium-policy/privileged-custom-schemes'
 import {
   isCustomAppSchemeUrl,
   normalizePrivilegedExternalUrl
@@ -62,5 +64,14 @@ describe('isCustomAppSchemeUrl', () => {
     expect(isCustomAppSchemeUrl('javascript:alert(1)')).toBe(false)
     expect(isCustomAppSchemeUrl('vbscript:msgbox(1)')).toBe(false)
     expect(isCustomAppSchemeUrl('C:/Windows/System32/calc.exe')).toBe(false)
+  })
+
+  it("keeps Orca's own in-app protocols inside Orca", () => {
+    const schemes = [...PRIVILEGED_CUSTOM_SCHEMES.map(({ scheme }) => scheme), DOC_PREVIEW_SCHEME]
+    expect(schemes).toContain('orca-media')
+    for (const scheme of schemes) {
+      expect(isCustomAppSchemeUrl(`${scheme}://x/y`)).toBe(false)
+      expect(normalizePrivilegedExternalUrl(`${scheme}://x/y`)).toBeNull()
+    }
   })
 })

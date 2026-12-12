@@ -10,10 +10,12 @@ const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
 // App schemes like steam://store/1355090 hand off to the desktop like HTTP(S) does. Internal
 // schemes stay in the renderer: file:/filesystem: in sandboxed previews and File System Access,
 // data:/blob:/about: are renderer-internal, javascript:/vbscript: carry script. mailto: keeps its
-// existing allow-list above. Two-letter minimum: a one-letter scheme is a Windows drive path
-// (C:/x.exe), which shell.openExternal would launch.
+// existing allow-list above. Orca's own in-app protocols (orca-media:, orca-preview:, ...) exist
+// only inside Orca, so no desktop app could open them. Two-letter minimum: a one-letter scheme
+// is a Windows drive path (C:/x.exe), which shell.openExternal would launch.
 const CUSTOM_SCHEME_URL = /^[a-z][a-z0-9+.-]+:/i
-const NON_HANDOFF_SCHEMES = /^(?:about|blob|data|file|filesystem|javascript|mailto|vbscript):/i
+const NON_HANDOFF_SCHEMES =
+  /^(?:about|blob|data|file|filesystem|javascript|mailto|vbscript|orca-connector-avatar|orca-extension-api|orca-jira-image|orca-media|orca-plugin-frame|orca-plugin-image|orca-preview):/i
 
 export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim()
