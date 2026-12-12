@@ -19,7 +19,8 @@ type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 // href is blanked and app links like steam://store/1355090 render dead. Custom app schemes are
 // safe to pass through: the desktop handoff in the main process decides what opens them.
 // file: stays out because CommentMarkdown gates it behind its own allowFileUriLinks flag.
-const CUSTOM_SCHEME_HREF = /^[a-z][a-z0-9+.-]*:/i
+// One-letter schemes are Windows drive paths (C:/x.exe), not app links.
+const CUSTOM_SCHEME_HREF = /^[a-z][a-z0-9+.-]+:/i
 const NON_PASSTHROUGH_SCHEMES = /^(?:about|blob|data|file|javascript|vbscript):/i
 
 export const commentMarkdownUrlTransform: UrlTransform = (value, key, node) => {

@@ -30,6 +30,10 @@ describe('commentMarkdownUrlTransform', () => {
     expect(commentMarkdownUrlTransform('vbscript:msgbox(1)', 'href', anchorNode)).toBe('')
   })
 
+  it('does not treat Windows drive paths as app schemes', () => {
+    expect(commentMarkdownUrlTransform('C:/Windows/System32/calc.exe', 'href', anchorNode)).toBe('')
+  })
+
   it('leaves file: to the allowFileUriLinks gate', () => {
     expect(commentMarkdownUrlTransform('file:/home/x', 'href', anchorNode)).toBe('')
   })

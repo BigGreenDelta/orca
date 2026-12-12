@@ -34,4 +34,9 @@ describe('normalizePrivilegedExternalUrl', () => {
     expect(normalizePrivilegedExternalUrl('blob:https://example.com/x')).toBeNull()
     expect(normalizePrivilegedExternalUrl('vbscript:msgbox(1)')).toBeNull()
   })
+
+  it('does not hand Windows drive paths to the desktop as schemes', () => {
+    expect(normalizePrivilegedExternalUrl('C:/Windows/System32/calc.exe')).toBeNull()
+    expect(normalizePrivilegedExternalUrl('c:\\Windows\\System32\\calc.exe')).toBeNull()
+  })
 })

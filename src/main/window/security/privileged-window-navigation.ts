@@ -8,7 +8,9 @@ const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
 // App schemes like steam://store/1355090 hand off to the desktop like HTTP(S) does. Internal
 // schemes stay in the renderer: file: in sandboxed previews, data:/blob:/about: are renderer-
 // internal, javascript:/vbscript: carry script. mailto: keeps its existing allow-list above.
-const CUSTOM_SCHEME_URL = /^[a-z][a-z0-9+.-]*:/i
+// Two-letter minimum: a one-letter scheme is a Windows drive path (C:/x.exe), which
+// shell.openExternal would launch.
+const CUSTOM_SCHEME_URL = /^[a-z][a-z0-9+.-]+:/i
 const NON_HANDOFF_SCHEMES = /^(?:about|blob|data|file|javascript|mailto|vbscript):/i
 
 export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
