@@ -29,21 +29,41 @@ function schemeOf(url: string): string | null {
   }
 }
 
+type HandoffRequest = {
+  contents: WebContents
+  url: string
+  store: GrantStore | null
+}
+
+// One open question per scheme. A second click while it is open (a double-click lands before
+// the dialog attaches) waits for it but never opens: the person answered about the first link,
+// and a second Open would launch the app twice.
+const pendingQuestions = new Map<string, Promise<boolean>>()
+
 /**
  * A custom app scheme link (steam://store/1355090) leaves Orca on the person's first click per
  * scheme: they confirm the handoff, optionally ticking "remember my choice" so later clicks hand
  * off silently. With no visible window to confirm in, nothing is handed off (the same rule plugin
  * external opens follow), and a click then does nothing rather than opening unasked.
  */
-export async function confirmAppSchemeHandoff(input: {
-  contents: WebContents
-  url: string
-  store: GrantStore | null
-}): Promise<boolean> {
+export function confirmAppSchemeHandoff(input: HandoffRequest): Promise<boolean> {
   const scheme = schemeOf(input.url)
   if (input.store !== null && scheme !== null && grantedSchemes(input.store).includes(scheme)) {
-    return true
+    return Promise.resolve(true)
   }
+  const key = scheme ?? input.url
+  const pending = pendingQuestions.get(key)
+  if (pending) {
+    return pending.then(() => false)
+  }
+  const question = askAppSchemeHandoff(input, scheme).finally(() => {
+    pendingQuestions.delete(key)
+  })
+  pendingQuestions.set(key, question)
+  return question
+}
+
+async function askAppSchemeHandoff(input: HandoffRequest, scheme: string | null): Promise<boolean> {
   const window = BrowserWindow.fromWebContents(input.contents)
   if (!canConfirmInWindow(window)) {
     return false

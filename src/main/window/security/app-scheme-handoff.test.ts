@@ -106,6 +106,40 @@ describe('confirmAppSchemeHandoff', () => {
     expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 
+  it('asks once for two rapid clicks on the same scheme and opens only the first', async () => {
+    let answer: (value: { response: number; checkboxChecked: boolean }) => void = () => {}
+    vi.mocked(dialog.showMessageBox).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    const store = fakeStore(undefined)
+    const first = confirmAppSchemeHandoff({ contents, url: steamUrl, store })
+    const second = confirmAppSchemeHandoff({ contents, url: 'steam://store/1', store })
+    await Promise.resolve()
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    answer({ response: 0, checkboxChecked: false })
+    expect(await first).toBe(true)
+    expect(await second).toBe(false)
+  })
+
+  it('asks separately for rapid clicks on different schemes', async () => {
+    const store = fakeStore(undefined)
+    const opens = await Promise.all([
+      confirmAppSchemeHandoff({ contents, url: steamUrl, store }),
+      confirmAppSchemeHandoff({ contents, url: 'vorpx://launch/game', store })
+    ])
+    expect(opens).toEqual([true, true])
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again once the earlier question settles', async () => {
+    const store = fakeStore(undefined)
+    await confirmAppSchemeHandoff({ contents, url: steamUrl, store })
+    await confirmAppSchemeHandoff({ contents, url: steamUrl, store })
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(2)
+  })
+
   it('still asks before settings load, and remembers nothing', async () => {
     const open = await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })
     expect(open).toBe(true)
