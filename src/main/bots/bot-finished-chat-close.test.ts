@@ -33,6 +33,7 @@ import {
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
+import { buildBotChatBase } from './bot-chat-tree-base'
 import type { TabPerson } from './team-share/teammate-rules'
 import {
   addDoneItem,
@@ -486,16 +487,15 @@ describe('closeFinishedBotChat', () => {
     })
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
-    // The follow-up's turn finishes another item; once it settles the chat is idle and closes cleanly.
+    // Finishing the queued follow-up's item must leave the person's chat reachable.
     addDoneItem(store, bot.id, TASK_CHAT, 'Follow-up')
     await r.settleAccepted(handedId, 'two')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('closed')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
   })
 
-  it('keeps a finished task chat open once a person follows up, until a later turn finishes an item', async () => {
+  it('keeps a personal chat through worker reports and later item completions', async () => {
     // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
     const realNow = Date.now
     const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
@@ -527,20 +527,19 @@ describe('closeFinishedBotChat', () => {
     await settle(mail.id, 'mail')
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
-    // A later turn that finishes another item closes the chat once it ends.
+    // The later item finishes after the last personal message.
     const next = await r.workingSend()
-    addDoneItem(store, bot.id, TASK_CHAT, 'Second', Date.now())
-    await r.settleAccepted(next, 'next')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-    expect(place()).toBe('closed')
+    addDoneItem(store, bot.id, TASK_CHAT, 'Second', Date.now() + 1_000)
+    await settle(next, 'next')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(place()).toBe('background')
   })
 
-  it('closes a finished task chat after the mail turn its owner close starts', async () => {
+  it('closes a mail-only task chat after the mail turn its owner close starts', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
-    await r.settleAccepted(await r.workingSend(), 'asked')
+    await r.settleAccepted(await r.workingSend({ internal: true, from: MAIL }), 'asked')
     await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
 
     addDoneItem(store, bot.id, TASK_CHAT)
@@ -550,6 +549,38 @@ describe('closeFinishedBotChat', () => {
     await eventually(async () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
+  })
+
+  it('retains a personal chat in Chats across idle release and quiet sweeps without restoring a closed tab', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, db, runtime, bot } = await setup(TASK_CHAT, () => clock)
+    await r.settleAccepted(await r.workingSend(), 'asked')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(r.host.reads.subscriberCount(TASK_CHAT)).toBe(0)
+    await r.host.releaseIdleSession(TASK_CHAT)
+    expect(r.store.getRecord(TASK_CHAT)?.lease.claimStatus).toBe('released')
+    expectTabPlace(TASK_CHAT, 'tab')
+
+    await background(r)
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeQuietBotChats(runtime, clock)).toBe(0)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expectTabPlace(TASK_CHAT, 'background')
+    const reader = readAgentSessionRecordStore()!
+    const base = buildBotChatBase(
+      { db, backgroundRuns: runtime.lookAround },
+      reader,
+      { bot, workspaceId: botLoc().workspaceId, links: [], automationById: new Map(), runs: [] },
+      reader.listRecords()
+    )
+    expect(base.chats.get(TASK_CHAT)).toMatchObject({ closed: false, empty: false, origin: 'side' })
+
+    await r.host.setSessionTabVisibility(TASK_CHAT, false)
+    await closeFinishedBotChatsOnStart(runtime)
+    await closeQuietBotChats(runtime, clock)
+    expectTabPlace(TASK_CHAT, 'closed')
+    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    expectTabPlace(TASK_CHAT, 'tab')
   })
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
