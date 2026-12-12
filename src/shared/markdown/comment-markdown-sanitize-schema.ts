@@ -37,6 +37,17 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
   }
 }
 
+/**
+ * Chat surface schema: leaves the href protocol check to the component's urlTransform, the
+ * single gate, so app-scheme hrefs like steam:// survive to it instead of being dropped by
+ * sanitize first. Only surfaces that render through a urlTransform use this; users of the
+ * shared schema keep sanitize's own href allow-list.
+ */
+export const commentMarkdownChatSanitizeSchema: SanitizeSchema = {
+  ...commentMarkdownSanitizeSchema,
+  protocols: { ...commentMarkdownSanitizeSchema.protocols, href: undefined }
+}
+
 export const commentMarkdownAllowedTagNames: ReadonlySet<string> = new Set(
   (commentMarkdownSanitizeSchema.tagNames ?? []).map((name) => name.toLowerCase())
 )

@@ -28,6 +28,7 @@ describe('commentMarkdownUrlTransform', () => {
     expect(commentMarkdownUrlTransform('javascript:alert(1)', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('data:text/html,x', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('vbscript:msgbox(1)', 'href', anchorNode)).toBe('')
+    expect(commentMarkdownUrlTransform('filesystem:/home/x', 'href', anchorNode)).toBe('')
   })
 
   it('does not treat Windows drive paths as app schemes', () => {
@@ -40,5 +41,7 @@ describe('commentMarkdownUrlTransform', () => {
 
   it('does not pass custom schemes through non-anchor keys', () => {
     expect(commentMarkdownUrlTransform('steam://x', 'src', imgNode)).toBe('')
+    const divNode: Element = { type: 'element', tagName: 'div', properties: {}, children: [] }
+    expect(commentMarkdownUrlTransform('steam://x', 'href', divNode)).toBe('')
   })
 })

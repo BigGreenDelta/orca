@@ -20,8 +20,10 @@ type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 // safe to pass through: the desktop handoff in the main process decides what opens them.
 // file: stays out because CommentMarkdown gates it behind its own allowFileUriLinks flag.
 // One-letter schemes are Windows drive paths (C:/x.exe), not app links.
+// This transform is the single href gate: the chat sanitize schema leaves href protocol
+// checking to it (commentMarkdownChatSanitizeSchema).
 const CUSTOM_SCHEME_HREF = /^[a-z][a-z0-9+.-]+:/i
-const NON_PASSTHROUGH_SCHEMES = /^(?:about|blob|data|file|javascript|vbscript):/i
+const NON_PASSTHROUGH_SCHEMES = /^(?:about|blob|data|file|filesystem|javascript|vbscript):/i
 
 export const commentMarkdownUrlTransform: UrlTransform = (value, key, node) => {
   if (key === 'src' && node?.tagName === 'img' && isTrustedCompactImageSrc(value)) {
