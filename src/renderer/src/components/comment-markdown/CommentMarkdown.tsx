@@ -7,7 +7,7 @@ import {
 } from './comment-markdown-mermaid-policy'
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
-  commentMarkdownSanitizeSchema,
+  commentMarkdownChatSanitizeSchema,
   commentMarkdownAllowedTagNames
 } from '../../../../shared/markdown/comment-markdown-sanitize-schema'
 import { commentMarkdownUrlTransform } from './comment-markdown-sanitize'
@@ -92,7 +92,7 @@ function extensionRehypePlugins(
   trackCodeFences: boolean
 ): MarkdownPlugins {
   const attributes: NonNullable<SanitizeSchema['attributes']> = {
-    ...commentMarkdownSanitizeSchema.attributes
+    ...commentMarkdownChatSanitizeSchema.attributes
   }
   for (const [tagName, names] of Object.entries(extension?.sanitizeAttributes ?? {})) {
     attributes[tagName] = [...(attributes[tagName] ?? []), ...names]
@@ -102,7 +102,7 @@ function extensionRehypePlugins(
   }
   return [
     rehypeRaw,
-    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    [rehypeSanitize, { ...commentMarkdownChatSanitizeSchema, attributes }],
     rehypeTaskCheckboxGap
   ]
 }
