@@ -5,12 +5,25 @@ import { isRendererDocumentNavigation } from './renderer-document-navigation'
 // Allow only Orca's plain support address (no query string, headers, or other recipients).
 const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
 
+// App schemes like steam://store/1355090 hand off to the desktop like HTTP(S) does. Internal
+// schemes stay in the renderer: file: in sandboxed previews, data:/blob:/about: are renderer-
+// internal, javascript:/vbscript: carry script. mailto: keeps its existing allow-list above.
+const CUSTOM_SCHEME_URL = /^[a-z][a-z0-9+.-]*:/i
+const NON_HANDOFF_SCHEMES = /^(?:about|blob|data|file|javascript|mailto|vbscript):/i
+
 export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim()
   if (ALLOWED_PRIVILEGED_MAILTO_URLS.has(trimmed.toLowerCase())) {
     return trimmed
   }
-  return normalizeExternalBrowserUrl(rawUrl)
+  const browserUrl = normalizeExternalBrowserUrl(rawUrl)
+  if (browserUrl !== null) {
+    return browserUrl
+  }
+  if (CUSTOM_SCHEME_URL.test(trimmed) && !NON_HANDOFF_SCHEMES.test(trimmed)) {
+    return trimmed
+  }
+  return null
 }
 
 /** Keep remote documents from inheriting an Orca window's privileged preload. */

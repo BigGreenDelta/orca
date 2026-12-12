@@ -15,9 +15,22 @@ export function isTrustedCompactImageSrc(src: string | undefined): src is string
 
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 
+// react-markdown's default keeps only https/irc/mailto/xmpp schemes, so every other scheme's
+// href is blanked and app links like steam://store/1355090 render dead. Custom app schemes are
+// safe to pass through: the desktop handoff in the main process decides what opens them.
+// file: stays out because CommentMarkdown gates it behind its own allowFileUriLinks flag.
+const CUSTOM_SCHEME_HREF = /^[a-z][a-z0-9+.-]*:/i
+const NON_PASSTHROUGH_SCHEMES = /^(?:about|blob|data|file|javascript|vbscript):/i
+
 export const commentMarkdownUrlTransform: UrlTransform = (value, key, node) => {
   if (key === 'src' && node?.tagName === 'img' && isTrustedCompactImageSrc(value)) {
     return value
+  }
+  if (key === 'href' && node?.tagName === 'a') {
+    const trimmed = value.trim()
+    if (CUSTOM_SCHEME_HREF.test(trimmed) && !NON_PASSTHROUGH_SCHEMES.test(trimmed)) {
+      return value
+    }
   }
   return defaultUrlTransform(value)
 }

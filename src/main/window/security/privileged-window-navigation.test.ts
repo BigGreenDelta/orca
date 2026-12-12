@@ -26,4 +26,12 @@ describe('normalizePrivilegedExternalUrl', () => {
     expect(normalizePrivilegedExternalUrl('javascript:alert(1)')).toBeNull()
     expect(normalizePrivilegedExternalUrl('file:///etc/passwd')).toBeNull()
   })
+
+  it('hands custom app schemes like steam:// to the desktop', () => {
+    expect(normalizePrivilegedExternalUrl('steam://store/1355090')).toBe('steam://store/1355090')
+    expect(normalizePrivilegedExternalUrl('  Steam://Run/123  ')).toBe('Steam://Run/123')
+    expect(normalizePrivilegedExternalUrl('data:text/html,x')).toBeNull()
+    expect(normalizePrivilegedExternalUrl('blob:https://example.com/x')).toBeNull()
+    expect(normalizePrivilegedExternalUrl('vbscript:msgbox(1)')).toBeNull()
+  })
 })
