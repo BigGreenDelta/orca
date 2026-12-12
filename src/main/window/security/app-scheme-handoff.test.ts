@@ -166,8 +166,10 @@ describe('confirmAppSchemeHandoff', () => {
   })
 
   it('still asks before settings load, and remembers nothing', async () => {
-    const open = await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })
-    expect(open).toBe(true)
-    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: true })
+    expect(await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })).toBe(true)
+    // The tick had nowhere to go, so the next click asks again.
+    expect(await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })).toBe(true)
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(2)
   })
 })

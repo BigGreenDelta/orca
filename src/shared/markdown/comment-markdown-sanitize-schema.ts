@@ -31,7 +31,8 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    // Allow file links through sanitize for native chat; other surfaces still strip them in URL transformation.
+    // Users of this shared schema keep sanitize's href allow-list (plus file:). Chat renders through
+    // commentMarkdownChatSanitizeSchema instead, where urlTransform gates file: (allowFileUriLinks).
     href: [...(defaultSchema.protocols?.href ?? []), 'file'],
     src: [...(defaultSchema.protocols?.src ?? []), 'data', 'blob', 'orca-jira-image']
   }
