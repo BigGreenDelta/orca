@@ -13,14 +13,17 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: vi.fn() }
 }))
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked BrowserWindow lookup never reads from this WebContents token.
 const contents = {} as WebContents
 
 function visibleWindow(): BrowserWindow {
-  return {
+  const window: Pick<BrowserWindow, 'isDestroyed' | 'isVisible' | 'isMinimized'> = {
     isDestroyed: () => false,
     isVisible: () => true,
     isMinimized: () => false
-  } as unknown as BrowserWindow
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: confirmation reads only these visibility methods and passes the window to a mocked dialog.
+  return window as BrowserWindow
 }
 
 function fakeStore(grants: string[] | undefined): Pick<Store, 'getSettings' | 'updateSettings'> {

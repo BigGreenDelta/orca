@@ -21,7 +21,7 @@ function installOnFakeContents(): {
 } {
   let openWindow: WindowOpenHandler = () => ({ action: 'none' })
   let navigate: NavigateListener = () => {}
-  const contents = {
+  const fakeContents = {
     getURL: () => 'file:///app/out/renderer/index.html',
     setWindowOpenHandler: (handler: WindowOpenHandler) => {
       openWindow = handler
@@ -31,7 +31,9 @@ function installOnFakeContents(): {
         navigate = listener
       }
     }
-  } as unknown as WebContents
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy uses only these navigation methods and the mocked consent function never reads the contents.
+  const contents = fakeContents as unknown as WebContents
   installPrivilegedWindowNavigationPolicy(contents)
   return { contents, openWindow, navigate }
 }
