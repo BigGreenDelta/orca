@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { DOC_PREVIEW_SCHEME } from '../../../shared/document-preview/doc-preview-scheme'
 import { PRIVILEGED_CUSTOM_SCHEMES } from '../../startup/chromium-policy/privileged-custom-schemes'
-import {
-  isCustomAppSchemeUrl,
-  normalizePrivilegedExternalUrl
-} from './privileged-window-navigation'
+import { classifyPrivilegedExternalUrl } from './privileged-window-navigation'
+
+function normalizePrivilegedExternalUrl(url: string): string | null {
+  return classifyPrivilegedExternalUrl(url)?.url ?? null
+}
+
+function isCustomAppSchemeUrl(url: string): boolean {
+  return classifyPrivilegedExternalUrl(url)?.needsConsent ?? false
+}
 
 describe('normalizePrivilegedExternalUrl', () => {
   it('allows exact Orca support mailto and safe http(s) URLs', () => {
@@ -39,6 +44,17 @@ describe('normalizePrivilegedExternalUrl', () => {
     expect(normalizePrivilegedExternalUrl('data:text/html,x')).toBeNull()
     expect(normalizePrivilegedExternalUrl('blob:https://example.com/x')).toBeNull()
     expect(normalizePrivilegedExternalUrl('vbscript:msgbox(1)')).toBeNull()
+  })
+
+  it('preserves a dotted app scheme with a numeric payload for consent', () => {
+    expect(classifyPrivilegedExternalUrl('com.example:1234/path')).toEqual({
+      url: 'com.example:1234/path',
+      needsConsent: true
+    })
+    expect(classifyPrivilegedExternalUrl('https://com.example:1234/path')).toEqual({
+      url: 'https://com.example:1234/path',
+      needsConsent: false
+    })
   })
 
   it('does not hand Windows drive paths to the desktop as schemes', () => {
