@@ -8,7 +8,7 @@ import {
 import { remarkUnknownHtmlAsText } from './comment-markdown-unknown-html-as-text'
 import {
   commentMarkdownAllowedTagNames,
-  commentMarkdownSanitizeSchema
+  commentMarkdownChatSanitizeSchema
 } from './comment-markdown-sanitize-schema'
 import { remarkChatMath } from './chat-markdown-math'
 
@@ -27,8 +27,9 @@ export const chatMarkdownRemarkPlugins = [
   remarkChatMath
 ] satisfies PluggableList
 
-// Raw HTML is parsed, then sanitized, before rendering.
+// Raw HTML is parsed, then sanitized, before rendering. The chat schema leaves href checks to
+// urlTransform (the single gate), so app-scheme links like steam:// survive to it.
 export const commentMarkdownRehypePlugins: PluggableList = [
   rehypeRaw,
-  [rehypeSanitize, commentMarkdownSanitizeSchema]
+  [rehypeSanitize, commentMarkdownChatSanitizeSchema]
 ]

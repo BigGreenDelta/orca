@@ -31,10 +31,22 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    // Allow file links through sanitize for native chat; other surfaces still strip them in URL transformation.
+    // Users of this shared schema keep sanitize's href allow-list (plus file:). Chat renders through
+    // commentMarkdownChatSanitizeSchema instead, where urlTransform gates file: (allowFileUriLinks).
     href: [...(defaultSchema.protocols?.href ?? []), 'file'],
     src: [...(defaultSchema.protocols?.src ?? []), 'data', 'blob', 'orca-jira-image']
   }
+}
+
+/**
+ * Chat surface schema: leaves the href protocol check to the component's urlTransform, the
+ * single gate, so app-scheme hrefs like steam:// survive to it instead of being dropped by
+ * sanitize first. Only surfaces that render through a urlTransform use this; users of the
+ * shared schema keep sanitize's own href allow-list.
+ */
+export const commentMarkdownChatSanitizeSchema: SanitizeSchema = {
+  ...commentMarkdownSanitizeSchema,
+  protocols: { ...commentMarkdownSanitizeSchema.protocols, href: undefined }
 }
 
 export const commentMarkdownAllowedTagNames: ReadonlySet<string> = new Set(

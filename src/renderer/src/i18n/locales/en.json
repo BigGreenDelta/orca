@@ -35569,6 +35569,14 @@
       "cancel": "Cancel"
     }
   },
+  "links": {
+    "appSchemeHandoff": {
+      "open": "Open",
+      "cancel": "Cancel",
+      "message": "Open this {{scheme}} link outside Orca?",
+      "alwaysOpen": "Always open {{scheme}} links without asking"
+    }
+  },
   "orcaProfiles": {
     "reopenNotice": {
       "okButton": "OK",
