@@ -16,21 +16,21 @@ describe('WSL ready-marker request in the daemon launch plan', () => {
     vi.restoreAllMocks()
   })
 
-  function launch(opts: Partial<PtySubprocessOptions>): {
+  async function launch(opts: Partial<PtySubprocessOptions>): Promise<{
     shellPath: string
     env: Record<string, string>
-  } {
+  }> {
     const spawn: PtySubprocessOptions = { sessionId: 'pane', cols: 80, rows: 24, ...opts }
     const env = createDaemonPtyEnvironment(spawn)
-    const plan = createPtyShellLaunchPlan(spawn, env)
+    const plan = await createPtyShellLaunchPlan(spawn, env)
     return { shellPath: plan.shellPath, env }
   }
 
   const wslenvEntries = (env: Record<string, string>): string[] =>
     (env.WSLENV ?? '').split(':').filter(Boolean)
 
-  it('asks the guest for the marker when a WSL pane has a startup command', () => {
-    const { shellPath, env } = launch({
+  it('asks the guest for the marker when a WSL pane has a startup command', async () => {
+    const { shellPath, env } = await launch({
       cwd: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
       command: 'claude'
     })
@@ -39,8 +39,8 @@ describe('WSL ready-marker request in the daemon launch plan', () => {
     expect(wslenvEntries(env)).toContain('ORCA_SHELL_FEATURES/u')
   })
 
-  it('leaves a plain WSL pane without the request, even if one was inherited', () => {
-    const { shellPath, env } = launch({
+  it('leaves a plain WSL pane without the request, even if one was inherited', async () => {
+    const { shellPath, env } = await launch({
       cwd: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
       env: { ORCA_SHELL_FEATURES: 'ready' }
     })
@@ -51,8 +51,8 @@ describe('WSL ready-marker request in the daemon launch plan', () => {
 
   it.each(['cmd.exe', 'pwsh.exe', 'C:\\Program Files\\Git\\bin\\bash.exe'])(
     'never adds the request for a %s pane',
-    (shellOverride) => {
-      const { shellPath, env } = launch({ cwd: 'C:\\work', shellOverride, command: 'claude' })
+    async (shellOverride) => {
+      const { shellPath, env } = await launch({ cwd: 'C:\\work', shellOverride, command: 'claude' })
       expect(shellPath.toLowerCase()).not.toContain('wsl')
       expect(env.ORCA_SHELL_FEATURES).toBeUndefined()
       expect(wslenvEntries(env).some((entry) => entry.startsWith('ORCA_SHELL_FEATURES'))).toBe(

@@ -1,15 +1,9 @@
 import { delimiter, win32 as pathWin32 } from 'node:path'
-import { StringDecoder } from 'node:string_decoder'
-import {
-  pendingShellConfiguration,
-  windowsDiscovery
-} from '../../worker-thread-child-process/windows-discovery'
+import { pendingShellConfiguration } from '../../worker-thread-child-process/windows-discovery'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolvePosixPaneShellPathBy } from '../../pty/shell-startup/posix-pwsh'
-import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
+import { readShellProbePath, workerFailure } from './read-shell-probe-path'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
-import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
 import { uniquePathSegments } from './unique-path-segments'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
@@ -127,80 +121,6 @@ export function runWithLaunchPath<T>(action: () => T): T {
   }
 }
 
-// Losing transport says nothing about the configured shell. Retry it on the next read.
-const workerFailure: HydrationResult = { segments: [], ok: false, failureReason: 'spawn_error' }
-
-async function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
-  const deadline = Date.now() + SPAWN_TIMEOUT_MS
-  const env = shellProbeEnv()
-  const program = await resolvePosixPaneShellPathBy(shell, env.PATH ?? '', deadline)
-  if (program === null) {
-    return { segments: [], ok: false, failureReason: 'timeout' }
-  }
-  return new Promise<HydrationResult>((resolve) => {
-    const probe = shellPathProbe(shell)
-    const decoder = new StringDecoder('utf8')
-    let stdout = ''
-
-    let child: ReturnType<typeof spawnShellProbe>
-    try {
-      child = spawnShellProbe(program, probe.args, env, probe.detached, true)
-    } catch {
-      // Synchronous spawn failure (for example Store pwsh EPERM) must reach fallback selection.
-      resolve(windowsDiscovery ? workerFailure : { ...workerFailure })
-      return
-    }
-    const lifetime = bindShellProbeLifetime(child)
-
-    const cleanup = (): void => {
-      clearTimeout(timer)
-      child.stdout?.off('data', onStdoutData)
-      child.off('error', onError)
-      child.off('close', onClose)
-      lifetime.release()
-    }
-    const finish = (result: HydrationResult): void => {
-      cleanup()
-      resolve(result)
-    }
-
-    const timer = setTimeout(
-      () => {
-        // Bound slow rc setup so agent discovery can fall back rather than wait forever.
-        lifetime.kill()
-        finish(
-          windowsDiscovery && !child.pid
-            ? workerFailure
-            : { segments: [], ok: false, failureReason: 'timeout' }
-        )
-      },
-      Math.max(0, deadline - Date.now())
-    )
-
-    const onStdoutData = (chunk: Buffer): void => {
-      stdout += decoder.write(chunk)
-    }
-
-    const onError = (error: Error): void => {
-      finish(windowsDiscovery?.abandoned(error) ? workerFailure : { ...workerFailure })
-    }
-
-    const onClose = (): void => {
-      stdout += decoder.end()
-      const segments = parseCapturedPath(stdout, probe.pathDelimiter)
-      if (segments.length === 0) {
-        finish({ segments: [], ok: false, failureReason: 'empty_path' })
-        return
-      }
-      finish({ segments, ok: true, failureReason: 'none' })
-    }
-
-    child.stdout?.on('data', onStdoutData)
-    child.on('error', onError)
-    child.on('close', onClose)
-  })
-}
-
 type HydrateOptions = {
   /** An automatic refresh can join a probe already in progress. */
   force?: boolean | 'if-idle'
@@ -233,7 +153,9 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     cached = { result, pending: false }
     return result
   }
-  const spawner = options.spawner ?? spawnShellAndReadPath
+  const spawner =
+    options.spawner ??
+    ((shell: string) => readShellProbePath(shell, shellProbeEnv(), SPAWN_TIMEOUT_MS))
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {

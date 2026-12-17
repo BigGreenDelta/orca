@@ -83,17 +83,11 @@ export type LocalPtyLaunchPlan = {
   launchWslDistro: string | null
 }
 
-export class DeferredLocalPtyLaunchPlan<T = string | null> {
+export class DeferredLocalPtyLaunchPlan {
   constructor(
-    private readonly input: T | Promise<T>,
-    private readonly finish: (input: T) => LocalPtyLaunchPlan
+    readonly pending: string | null | Promise<string | null>,
+    readonly finish: (resolved: string | null) => LocalPtyLaunchPlan
   ) {}
-
-  /** Awaits the async input; the caller rechecks cancellation before building the plan. */
-  async settle(): Promise<() => LocalPtyLaunchPlan> {
-    const input = await this.input
-    return () => this.finish(input)
-  }
 }
 
 function finalizeLocalPtyLaunchPlan(
@@ -231,7 +225,7 @@ function createWindowsLocalPtyLaunchPlan(
 export function createLocalPtyLaunchPlan(
   args: PtySpawnOptions,
   getOptions: () => LocalPtyProviderOptions
-): LocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan<string> {
+): LocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan {
   const startupAgentRecognition = args.command
     ? recognizeAgentProcessFromCommandLine(args.command)
     : null
@@ -296,7 +290,7 @@ export function createLocalPtyLaunchPlan(
   return needsPosixPaneShellResolution(requestedShellPath)
     ? new DeferredLocalPtyLaunchPlan(
         resolvePosixPaneShellPathForSpawn(requestedShellPath, posixPwshResolverPath(args.env)),
-        finish
+        (path) => finish(path ?? requestedShellPath)
       )
     : finish(requestedShellPath)
 }

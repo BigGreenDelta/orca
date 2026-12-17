@@ -4,7 +4,10 @@ import {
   pendingShellConfiguration,
   shellSelectionGeneration
 } from '../../worker-thread-child-process/windows-discovery'
-import { resolvePosixPaneShellPathBy } from '../../pty/shell-startup/posix-pwsh'
+import {
+  needsPosixPaneShellResolution,
+  resolvePosixPaneShellPathBy
+} from '../../pty/shell-startup/posix-pwsh'
 import {
   loginShellProbe,
   parsePosixEnvironment,
@@ -84,7 +87,9 @@ async function spawnShellAndReadEnvironment(
     return null
   }
   const deadline = Date.now() + timeoutMs
-  const program = await resolvePosixPaneShellPathBy(shell, env.PATH ?? '', deadline)
+  const program = needsPosixPaneShellResolution(shell)
+    ? await resolvePosixPaneShellPathBy(shell, env.PATH ?? '', deadline)
+    : shell
   if (program === null) {
     onTimeout()
     return null
