@@ -29,7 +29,20 @@ describe('commentMarkdownUrlTransform', () => {
     expect(commentMarkdownUrlTransform('data:text/html,x', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('vbscript:msgbox(1)', 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('filesystem:/home/x', 'href', anchorNode)).toBe('')
-    expect(commentMarkdownUrlTransform('orca-media://x/y', 'href', anchorNode)).toBe('')
+    expect(commentMarkdownUrlTransform('about:blank', 'href', anchorNode)).toBe('')
+    expect(commentMarkdownUrlTransform('blob:https://example.com/x', 'href', anchorNode)).toBe('')
+  })
+
+  it.each([
+    'orca-connector-avatar',
+    'orca-extension-api',
+    'orca-jira-image',
+    'orca-media',
+    'orca-plugin-frame',
+    'orca-plugin-image',
+    'orca-preview'
+  ])('blanks the in-app protocol %s', (scheme) => {
+    expect(commentMarkdownUrlTransform(`${scheme}://x/y`, 'href', anchorNode)).toBe('')
     expect(commentMarkdownUrlTransform('ORCA-Preview://x/y', 'href', anchorNode)).toBe('')
   })
 

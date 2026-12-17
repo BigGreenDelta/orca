@@ -11,6 +11,8 @@ import type { Store } from '../../persistence/loading-store/store'
 
 type GrantStore = Pick<Store, 'getSettings' | 'updateSettings'>
 
+const MAX_SCHEME_DISPLAY_LENGTH = 64
+
 function grantedSchemes(store: GrantStore): readonly string[] {
   const grants = store.getSettings().appSchemeHandoffGrants
   return Array.isArray(grants) ? grants : []
@@ -44,8 +46,7 @@ const pendingQuestions = new Map<string, Promise<boolean>>()
 /**
  * A custom app scheme link (steam://store/1355090) leaves Orca on the person's first click per
  * scheme: they confirm the handoff, optionally ticking "remember my choice" so later clicks hand
- * off silently. With no visible window to confirm in, nothing is handed off (the same rule plugin
- * external opens follow), and a click then does nothing rather than opening unasked.
+ * off silently. A new grant or one-time approval requires a visible, non-minimized window.
  */
 export function confirmAppSchemeHandoff(input: HandoffRequest): Promise<boolean> {
   const scheme = schemeOf(input.url)
@@ -65,9 +66,11 @@ export function confirmAppSchemeHandoff(input: HandoffRequest): Promise<boolean>
 }
 
 async function askAppSchemeHandoff(input: HandoffRequest, scheme: string | null): Promise<boolean> {
-  // The message names the scheme without its colon ("Open this steam link outside Orca?"); the
-  // URL itself goes in the detail line, truncated, as the plugin external-open consent does.
-  const displayScheme = scheme?.slice(0, -1) ?? truncatedUrl(input.url)
+  const name = scheme?.slice(0, -1) ?? input.url
+  const truncated = name.length > MAX_SCHEME_DISPLAY_LENGTH
+  const displayScheme = truncated ? `${name.slice(0, 30)}...${name.slice(-31)}` : name
+  // The permanent grant must name the entire scheme.
+  const canRemember = scheme !== null && !truncated
   const window = BrowserWindow.fromWebContents(input.contents)
   if (!canConfirmInWindow(window)) {
     return false
@@ -83,16 +86,18 @@ async function askAppSchemeHandoff(input: HandoffRequest, scheme: string | null)
       }
     ),
     detail: truncatedUrl(input.url),
-    checkboxLabel: translateMain(
-      'links.appSchemeHandoff.alwaysOpen',
-      'Always open {{scheme}} links without asking',
-      { scheme: displayScheme }
-    )
+    checkboxLabel: canRemember
+      ? translateMain(
+          'links.appSchemeHandoff.alwaysOpen',
+          'Always open {{scheme}} links without asking',
+          { scheme: displayScheme }
+        )
+      : undefined
   })
   if (answer !== 'allowed') {
     return false
   }
-  if (remember && input.store !== null && scheme !== null) {
+  if (remember && canRemember && input.store !== null) {
     rememberScheme(input.store, scheme)
   }
   return true

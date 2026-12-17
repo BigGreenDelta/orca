@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow, WebContents } from 'electron'
+import type { BrowserWindow, MessageBoxOptions, MessageBoxReturnValue, WebContents } from 'electron'
 import { BrowserWindow as BrowserWindowModule, dialog } from 'electron'
 
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -41,12 +41,15 @@ function fakeStore(grants: string[] | undefined): Pick<Store, 'getSettings' | 'u
 }
 
 const steamUrl = 'steam://store/1355090'
+const showMessageBox = vi.mocked<
+  (window: BrowserWindow, options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
+>(dialog.showMessageBox)
 
 beforeEach(() => {
   vi.mocked(BrowserWindowModule.fromWebContents).mockReset()
-  vi.mocked(dialog.showMessageBox).mockReset()
+  showMessageBox.mockReset()
   vi.mocked(BrowserWindowModule.fromWebContents).mockReturnValue(visibleWindow())
-  vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
+  showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
 })
 
 describe('confirmAppSchemeHandoff', () => {
@@ -94,7 +97,7 @@ describe('confirmAppSchemeHandoff', () => {
   })
 
   it('remembers the scheme when the checkbox is ticked', async () => {
-    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: true })
+    showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: true })
     const store = fakeStore(undefined)
     const open = await confirmAppSchemeHandoff({ contents, url: steamUrl, store })
     expect(open).toBe(true)
@@ -102,7 +105,7 @@ describe('confirmAppSchemeHandoff', () => {
   })
 
   it('keeps an existing grant when remembering another scheme', async () => {
-    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: true })
+    showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: true })
     const store = fakeStore(['steam:'])
     const open = await confirmAppSchemeHandoff({
       contents,
@@ -113,14 +116,36 @@ describe('confirmAppSchemeHandoff', () => {
     expect(store.getSettings().appSchemeHandoffGrants).toEqual(['steam:', 'vorpx:'])
   })
 
-  it('does not open when the person cancels', async () => {
-    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false })
-    const open = await confirmAppSchemeHandoff({
-      contents,
-      url: steamUrl,
-      store: fakeStore(undefined)
-    })
-    expect(open).toBe(false)
+  it.each(['Cancel', 'dismissal'])(
+    'asks again after %s with the checkbox checked',
+    async (action) => {
+      showMessageBox.mockImplementationOnce(async (_window, options) => ({
+        response: action === 'Cancel' ? 1 : (options.cancelId ?? 0),
+        checkboxChecked: true
+      }))
+      const store = fakeStore(undefined)
+      const request = { contents, url: steamUrl, store }
+      expect(await confirmAppSchemeHandoff(request)).toBe(false)
+      expect(store.getSettings().appSchemeHandoffGrants).toBeUndefined()
+      expect(await confirmAppSchemeHandoff(request)).toBe(true)
+      expect(dialog.showMessageBox).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('offers only one-time approval when the scheme has to be shortened', async () => {
+    const prefix = 'a'.repeat(30)
+    const suffix = 'z'.repeat(31)
+    const scheme = `${prefix}${'x'.repeat(1000)}${suffix}:`
+    const request = { contents, url: `${scheme}//store/1355090`, store: fakeStore(undefined) }
+    showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: true })
+
+    expect(await confirmAppSchemeHandoff(request)).toBe(true)
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ message: `Open this ${prefix}...${suffix} link outside Orca?` })
+    )
+    expect(showMessageBox.mock.lastCall?.[1]).not.toHaveProperty('checkboxLabel')
+    expect(request.store.getSettings().appSchemeHandoffGrants).toBeUndefined()
   })
 
   it('does not open when no visible window can ask', async () => {
@@ -136,7 +161,7 @@ describe('confirmAppSchemeHandoff', () => {
 
   it('asks once for two rapid clicks on the same scheme and opens only the first', async () => {
     let answer: (value: { response: number; checkboxChecked: boolean }) => void = () => {}
-    vi.mocked(dialog.showMessageBox).mockReturnValue(
+    showMessageBox.mockReturnValue(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -169,7 +194,7 @@ describe('confirmAppSchemeHandoff', () => {
   })
 
   it('still asks before settings load, and remembers nothing', async () => {
-    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: true })
+    showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: true })
     expect(await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })).toBe(true)
     // The tick had nowhere to go, so the next click asks again.
     expect(await confirmAppSchemeHandoff({ contents, url: steamUrl, store: null })).toBe(true)
