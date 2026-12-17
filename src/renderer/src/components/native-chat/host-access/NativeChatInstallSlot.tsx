@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   managedRuntimeInstallCard,
@@ -19,11 +20,12 @@ import {
   useStructuredAgentSessionAgentCopy,
   useStructuredAgentSessionOwnLogin
 } from '../session/status/structured-agent-session-status-hooks'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findAgentCopy } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatAntigravityAuthTarget } from '../antigravity-auth/native-chat-antigravity-auth'
+import type { NativeChatHarnessSwitchControl } from '../session/options/structured/use-native-chat-harness-switch'
 
 export type NativeChatInstallSlotState =
   | { kind: 'none' }
@@ -44,42 +46,62 @@ const RESERVED: NativeChatInstallSlotState = { kind: 'reserved' }
 /** Reserve unknown readiness with an editable composer and held sends; missing runtimes show installation, while read failures leave it alone. */
 export function useNativeChatInstallSlot(
   props: Pick<NativeChatStructuredViewProps, 'target' | 'agent' | 'isVisible' | 'sessionId'>,
-  agentLabel: string,
   layout: ManagedRuntimeInstallLayout,
-  sessionActive = false
+  sessionActive: boolean,
+  /** The gate follows a pick for the next message, so its send can carry the switch. */
+  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'pendingSwitch'> | null
 ): {
+  /** The agent the slot is about: the pick when there is one, else the chat's own. */
+  agent: string
+  agentLabel: string
   slot: NativeChatInstallSlotState
   signIn: NativeChatSignInStripState | null
   sendBlockedReason: string | null
   unavailableHint: string | undefined
-  /** How this Antigravity chat signs in on its host; null for every other chat. */
+  /** How Antigravity signs in on its host when the chat runs it or picked it; null otherwise. */
   antigravityAuth: NativeChatAntigravityAuthTarget | null
 } {
   const t = useTranslate()
   const ownLogin = useStructuredAgentSessionOwnLogin(props.sessionId, props.target)
-  const observation = useManagedRuntimeInstall(props.target, props.agent, props.isVisible)
+  const installAgent = harnessSwitch?.pendingSwitch?.agent ?? props.agent
+  const agentLabel = structuredAgentLabel(installAgent)
+  const observation = useManagedRuntimeInstall(props.target, installAgent, props.isVisible)
   const ownCommand = useAgentCopyOwnCommand(
     props.agent,
     useStructuredAgentSessionAgentCopy(props.sessionId, props.target),
     props.target
   )
-  const slot = ownCommand ? NONE : nativeChatInstallSlotState(observation, layout)
-  const antigravity = chatTakesAntigravitySignIn({
-    agent: props.agent,
+  const slot =
+    ownCommand && installAgent === props.agent
+      ? NONE
+      : nativeChatInstallSlotState(observation, layout)
+  const signInForPick = chatTakesAntigravitySignIn({
+    agent: installAgent,
     visible: props.isVisible,
-    ownCommand
+    ownCommand: ownCommand && installAgent === props.agent
   })
+  // Keep the current chat's auth controls while a different agent is selected.
+  const antigravity =
+    signInForPick ||
+    chatTakesAntigravitySignIn({
+      agent: props.agent,
+      visible: props.isVisible,
+      ownCommand
+    })
   // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
   const signIn = useAntigravityChatSignInStrip(
-    antigravity && slot.kind === 'none' ? props.target : null,
-    props.agent,
-    sessionActive
+    signInForPick && slot.kind === 'none' ? props.target : null,
+    installAgent,
+    // The running session is the chat's own agent; it doesn't vouch for a picked one.
+    sessionActive && installAgent === props.agent
   )
   const unavailableHint =
     slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
       : undefined
   return {
+    agent: installAgent,
+    agentLabel,
     slot,
     signIn,
     sendBlockedReason: unavailableHint ?? installSlotSendBlockedReason(slot, agentLabel, t),
@@ -105,9 +127,8 @@ export function useAgentCopyOwnCommand(
   copyId: string | null,
   target: RuntimeClientTarget
 ): boolean {
-  return useAppStateValue((state) => {
-    const copy =
-      copyId && target.kind === 'local' ? findAgentCopy(state.settings, copyId) : undefined
+  return useAppStoreKey('settings', (settings) => {
+    const copy = copyId && target.kind === 'local' ? findAgentCopy(settings, copyId) : undefined
     return Boolean(copy?.command && copy.agent === agent)
   })
 }
@@ -152,16 +173,19 @@ function installSlotSendBlockedReason(
 
 /** Setup stays reachable whenever the empty pane is not showing the hero. */
 export function NativeChatInstallSlot(props: {
-  install: { slot: NativeChatInstallSlotState; signIn: NativeChatSignInStripState | null }
-  agentLabel: string
+  install: {
+    slot: NativeChatInstallSlotState
+    signIn: NativeChatSignInStripState | null
+    agentLabel: string
+  }
   /** A new bot's setup card offers the install and the sign-in itself. */
   inCard?: boolean
 }): React.JSX.Element | null {
-  const { slot, signIn } = props.install
+  const { slot, signIn, agentLabel } = props.install
   const strip = props.inCard ? null : slot.kind === 'install' && slot.layout === 'strip' ? (
-    <NativeChatInstallStrip slot={slot} agentLabel={props.agentLabel} />
+    <NativeChatInstallStrip slot={slot} agentLabel={agentLabel} />
   ) : signIn ? (
-    <NativeChatSignInStrip state={signIn} agentLabel={props.agentLabel} />
+    <NativeChatSignInStrip state={signIn} agentLabel={agentLabel} />
   ) : null
   if (!strip) {
     return null

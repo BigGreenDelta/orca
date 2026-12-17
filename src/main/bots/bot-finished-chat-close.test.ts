@@ -1,24 +1,23 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Automation } from '../../shared/automations/automation-definition'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
-  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
-  HOST_TEST_THREAD
+  HOST_TEST_THREAD,
+  hostTestMessage,
+  hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
@@ -31,139 +30,37 @@ import {
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from './bot-finished-chat-sweeps'
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
-import { BotItemWriteRevisions } from './bot-item-write-revisions'
-import { BotItemsStore } from './bot-items-store'
-import type { TabPerson } from './team-share/teammate-rules'
+import { buildBotChatBase } from './bot-chat-tree-base'
 import {
   addDoneItem,
   addOpenItem,
-  asRuntime,
   asStub,
   asyncItemsRemote,
   attachChat,
+  attachFinishedBackgroundChats,
+  attachPersonalBackgroundChats,
   BG_TASK_CHAT,
   BOT_ACTOR,
   botLoc,
   HOME,
-  HOME_FOLDER_ID,
   MAIL,
   makeAuto,
-  makeBot,
   newerChats,
   NO_TASK_CHAT,
   TASK_CHAT,
-  testChatId
+  testChatId,
+  setupFinishedChat as setup
 } from './bot-finished-chat-close.test-fixture'
 
+// The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
+function stampJournalSendsHoursAfterHostClock(): void {
+  const realNow = Date.now
+  const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
+  const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
+  onTestFinished(() => later.mockRestore())
+}
+
 describe('closeFinishedBotChat', () => {
-  let rig: QueuedMessageTestRig | undefined
-  let db: OrchestrationDb | undefined
-  let itemsStore: BotItemsStore | undefined
-  let tmpDir: string | undefined
-
-  afterEach(async () => {
-    setStructuredAgentSessionHost(null)
-    await rig?.dispose()
-    db?.close()
-    itemsStore?.dispose()
-    void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
-    rig = db = itemsStore = tmpDir = undefined
-  })
-
-  async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
-    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
-    const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
-    const r = (rig = await createQueuedMessageTestRig({
-      sessionId,
-      location: botLoc(),
-      now,
-      restartable: true
-    }))
-    setStructuredAgentSessionHost(r.host)
-    await eventually(() =>
-      expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
-    )
-    await r.host.setSessionTabVisibility(sessionId, true)
-    expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(HOME, true)
-    const bot = makeBot(HOME)
-    const automations: Automation[] = []
-    const itemWrites = new BotItemWriteRevisions()
-    let onItemsRead: (() => void) | undefined
-    let linkedSessions = new Set<string>()
-    const tabPeople = new Map<string, TabPerson[]>()
-    let lookSessions = new Set<string>()
-    const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
-    const bg = {
-      tidy: new Set<string>(),
-      lookRuns: emptyRuns(),
-      tidyRuns: emptyRuns(),
-      bots: [bot],
-      folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
-    }
-    const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => bg.folders,
-        getBots: () => bg.bots,
-        getBotsIncludingPending: () => bg.bots
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
-        await r.host.setSessionTabVisibility(sid, true)
-      },
-      focusLaunchedChatInHostWindow: vi.fn(),
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
-      listAutomations: () => automations,
-      lookAround: {
-        botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
-        get: () => ({
-          runs: bg.lookRuns,
-          suggestions: [],
-          dismissals: [],
-          tidyUp: { runs: bg.tidyRuns }
-        })
-      },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
-      }
-    })
-    return {
-      tabPeople,
-      rig: r,
-      db: d,
-      store,
-      bot,
-      runtime,
-      automations,
-      itemWrites,
-      bg,
-      setOnItemsRead: (fn: (() => void) | undefined) => {
-        onItemsRead = fn
-      },
-      setLinked: (ids: string[]) => {
-        linkedSessions = new Set(ids)
-      },
-      setLook: (ids: string[]) => {
-        lookSessions = new Set(ids)
-      }
-    }
-  }
-
   const background = (r: QueuedMessageTestRig, id = TASK_CHAT) =>
     r.host.setSessionTabVisibility(id, false, undefined, { background: true })
 
@@ -237,10 +134,8 @@ describe('closeFinishedBotChat', () => {
           addDoneItem(store, bot.id, id)
         }
 
-        const path = join(tmpDir!, 'bot-items.sqlite')
         await r.quitRestartHostProcess()
-        store.dispose()
-        itemsStore = BotItemsStore.open(path)
+        const itemsStore = s.reopenItemsStore()
         vi.spyOn(runtime.botItems, 'existingStore').mockResolvedValue(asyncItemsRemote(itemsStore))
         setStructuredAgentSessionHost(r.host)
 
@@ -486,21 +381,16 @@ describe('closeFinishedBotChat', () => {
     })
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
-    // The follow-up's turn finishes another item; once it settles the chat is idle and closes cleanly.
+    // Finishing the queued follow-up's item must leave the person's chat reachable.
     addDoneItem(store, bot.id, TASK_CHAT, 'Follow-up')
     await r.settleAccepted(handedId, 'two')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('closed')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
   })
 
-  it('keeps a finished task chat open once a person follows up, until a later turn finishes an item', async () => {
-    // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
-    const realNow = Date.now
-    const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
-    const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
-    onTestFinished(() => later.mockRestore())
+  it('keeps a personal chat through worker reports and later item completions', async () => {
+    stampJournalSendsHoursAfterHostClock()
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
     const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
@@ -527,20 +417,76 @@ describe('closeFinishedBotChat', () => {
     await settle(mail.id, 'mail')
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
 
-    // A later turn that finishes another item closes the chat once it ends.
+    // The later item finishes after the last personal message.
     const next = await r.workingSend()
-    addDoneItem(store, bot.id, TASK_CHAT, 'Second', Date.now())
-    await r.settleAccepted(next, 'next')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-    expect(place()).toBe('closed')
+    addDoneItem(store, bot.id, TASK_CHAT, 'Second', Date.now() + 1_000)
+    await settle(next, 'next')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(place()).toBe('background')
   })
 
-  it('closes a finished task chat after the mail turn its owner close starts', async () => {
+  it.each([{ unload: false }, { unload: true }])(
+    'keeps a task chat when a person send lands while its close waits for the lane (unload: $unload)',
+    async ({ unload }) => {
+      stampJournalSendsHoursAfterHostClock()
+      const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+      await background(r)
+      addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', HOST_TEST_NOW + 60_000)
+      const followUp = await r.workingSend()
+      const { lifetime } = r.host.collaboratorsForTests()
+      // The follow-up is accepted after the close's early read, while the close waits behind this lane hold.
+      let releaseLane!: () => void
+      const lane = r.host.serialize(TASK_CHAT, async () => {
+        await new Promise<void>((resolve) => (releaseLane = resolve))
+        if (unload) {
+          await lifetime.stopAgent(TASK_CHAT, { cause: 'evict', resting: true })
+        }
+      })
+      // Queued ahead of the close, the idle release drops the stopped agent's conversation.
+      const released = unload ? r.host.releaseIdleSession(TASK_CHAT) : undefined
+      const queued = vi.spyOn(r.host, 'close')
+      onTestFinished(() => queued.mockRestore())
+      const closing = closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')
+      await eventually(() => expect(queued).toHaveBeenCalledTimes(1))
+      await r.settleAccepted(followUp, 'new-follow-up')
+      await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+      releaseLane()
+      await Promise.all([lane, released])
+
+      expect(await closing).toBe(false)
+      expect(r.host.hasSession(TASK_CHAT)).toBe(!unload)
+      expectTabPlace(TASK_CHAT, 'background')
+    }
+  )
+
+  it('keeps an unloaded task chat when the admission journal read fails', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
-    await r.settleAccepted(await r.workingSend(), 'asked')
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR')
+    await r.host.releaseIdleSession(TASK_CHAT)
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+
+    const readers = r.host.deps.journalDatabase.readers
+    const point = readers.point.bind(readers)
+    let personReads = 0
+    const read = vi.spyOn(readers, 'point').mockImplementation((request, ...options) => {
+      if (request.operation.kind === 'latest-person-accepted-at' && ++personReads === 2) {
+        return Promise.reject(new Error('journal became unavailable'))
+      }
+      return point(request, ...options)
+    })
+    onTestFinished(() => read.mockRestore())
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(personReads).toBe(2)
+    expectTabPlace(TASK_CHAT, 'background')
+  })
+
+  it('closes a mail-only task chat after the mail turn its owner close starts', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    await background(r)
+    await r.settleAccepted(await r.workingSend({ internal: true, from: MAIL }), 'asked')
     await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
 
     addDoneItem(store, bot.id, TASK_CHAT)
@@ -550,6 +496,61 @@ describe('closeFinishedBotChat', () => {
     await eventually(async () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
+  })
+
+  it('still retires unattended automation chats whose opening prompt was admitted as user input', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime } = await setup(TASK_CHAT, () => clock)
+    await background(r)
+    const body = hostTestMessage('Weekly check')
+    const id = hostTestOperationId()
+    // Founding a session admits its opening prompt as a client send, including scheduled prompts.
+    const sent = await r.host.send(QUEUED_RIG_CALLER, {
+      envelope: r.envelope({ body }, 'agentSession.send', id),
+      body: { ...body, origin: 'automation-run' },
+      userSend: true
+    })
+    expect(sent).toMatchObject({ ok: true })
+    await eventually(() =>
+      expect(r.dispatch.mock.calls.some(([call]) => call.clientMessageId === id)).toBe(true)
+    )
+    await r.settleAccepted(id, 'scheduled')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeQuietBotChats(runtime, clock)).toBe(1)
+    expectTabPlace(TASK_CHAT, 'closed')
+  })
+
+  it('retains a personal chat in Chats across idle release and quiet sweeps without restoring a closed tab', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, db, runtime, bot } = await setup(TASK_CHAT, () => clock)
+    await r.settleAccepted(await r.workingSend(), 'asked')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(r.host.reads.subscriberCount(TASK_CHAT)).toBe(0)
+    await r.host.releaseIdleSession(TASK_CHAT)
+    expect(r.store.getRecord(TASK_CHAT)?.lease.claimStatus).toBe('released')
+    expectTabPlace(TASK_CHAT, 'tab')
+
+    await background(r)
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeQuietBotChats(runtime, clock)).toBe(0)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expectTabPlace(TASK_CHAT, 'background')
+    const reader = readAgentSessionRecordStore()!
+    const base = buildBotChatBase(
+      { db, backgroundRuns: runtime.lookAround },
+      reader,
+      { bot, workspaceId: botLoc().workspaceId, links: [], automationById: new Map(), runs: [] },
+      reader.listRecords()
+    )
+    expect(base.chats.get(TASK_CHAT)).toMatchObject({ closed: false, empty: false, origin: 'side' })
+
+    await r.host.setSessionTabVisibility(TASK_CHAT, false)
+    await closeFinishedBotChatsOnStart(runtime)
+    await closeQuietBotChats(runtime, clock)
+    expectTabPlace(TASK_CHAT, 'closed')
+    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    expectTabPlace(TASK_CHAT, 'tab')
   })
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
@@ -659,6 +660,7 @@ describe('closeFinishedBotChat', () => {
       hasOpenDispatch: () => false,
       providerHoldsDispatch: () => false,
       confirmIdle: () => undefined,
+      drainProviderEvidence: async () => 'drained',
       store: { getConversation: () => null, replacedRuntime: () => undefined },
       stopAgent: async () => {},
       stopStartingAgent: async () => {},
@@ -780,19 +782,18 @@ describe('closeFinishedBotChat', () => {
     expect([place(TASK_CHAT), place(BG_TASK_CHAT)]).toEqual(['closed', 'closed'])
   })
 
-  const attachFinishedBackgroundChats = async (
-    r: QueuedMessageTestRig,
-    store: BotItemsStore,
-    botId: string,
-    chats: readonly OrcaSessionId[],
-    closedAt?: number
-  ) => {
-    for (const chat of chats) {
-      expect(await attachChat(r.host, chat, `thread-${chat}`)).toMatchObject({ ok: true })
-      await r.host.setSessionTabVisibility(chat, false, undefined, { background: true })
-      addDoneItem(store, botId, chat, 'Ship PR', closedAt)
-    }
-  }
+  it('skips 200 personal quiet chats before spending the startup close budget', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime } = await setup(TASK_CHAT, () => clock)
+    await background(r)
+    clock += 60_000
+    const personal = newerChats(200)
+    await attachPersonalBackgroundChats(r, personal)
+    clock = Math.max(clock, Date.now()) + QUIET_BOT_CHAT_CLOSE_MS + 1
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
+    expectTabPlace(TASK_CHAT, 'closed')
+    expect(personal.every((id) => r.store.isSessionInBackground(id))).toBe(true)
+  })
 
   it('spends the host-start bound on the most recently used finished chats', async () => {
     let clock = HOST_TEST_NOW

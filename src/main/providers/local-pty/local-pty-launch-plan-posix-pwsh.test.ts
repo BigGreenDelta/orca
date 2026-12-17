@@ -42,8 +42,8 @@ describe('local POSIX pwsh launch plan', () => {
     if (!(plan instanceof DeferredLocalPtyLaunchPlan)) {
       throw new Error('Expected a deferred launch plan')
     }
-    const finish = await plan.settle()
-    expect(finish().shellPath).toBe('/opt/microsoft/powershell/7/pwsh')
+    const resolved = await plan.pending
+    expect(plan.finish(resolved).shellPath).toBe('/opt/microsoft/powershell/7/pwsh')
     expect(resolvePosixPaneShellPathForSpawn).toHaveBeenCalledWith('pwsh', '/bin')
   })
 

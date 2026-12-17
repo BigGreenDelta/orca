@@ -1,12 +1,9 @@
-import type { ChildProcess } from 'node:child_process'
 import { delimiter, win32 as pathWin32 } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { pendingShellConfiguration } from '../../worker-thread-child-process/windows-discovery'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolvePosixPaneShellPathBy } from '../../pty/shell-startup/posix-pwsh'
-import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
+import { readShellProbePath, workerFailure } from './read-shell-probe-path'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
-import { bindShellProbeLifetime } from './shell-probe-lifetime'
 import { uniquePathSegments } from './unique-path-segments'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
@@ -124,86 +121,6 @@ export function runWithLaunchPath<T>(action: () => T): T {
   }
 }
 
-async function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
-  const deadline = Date.now() + SPAWN_TIMEOUT_MS
-  const program = await resolvePosixPaneShellPathBy(shell, shellProbeEnv().PATH ?? '', deadline)
-  if (program === null) {
-    return { segments: [], ok: false, failureReason: 'timeout' }
-  }
-  return new Promise((resolve) => {
-    const probe = shellPathProbe(shell)
-    let finished = false
-    let stdout = ''
-    let timer: ReturnType<typeof setTimeout> | null = null
-
-    let child: ChildProcess
-    try {
-      child = spawnProcess({
-        program,
-        args: probe.args,
-        // Preserve environment for rc setup while suppressing noisy shell stderr and ignoring stdin.
-        env: shellProbeEnv(),
-        stdio: ['ignore', 'pipe', 'ignore'],
-        detached: probe.detached
-      })
-    } catch {
-      // Synchronous spawn failure (for example Store pwsh EPERM) must reach fallback selection.
-      resolve({ segments: [], ok: false, failureReason: 'spawn_error' })
-      return
-    }
-    const lifetime = bindShellProbeLifetime(child)
-
-    const cleanup = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-      child.stdout?.off('data', onStdoutData)
-      child.off('error', onError)
-      child.off('close', onClose)
-      lifetime.release()
-    }
-    const finish = (result: HydrationResult): void => {
-      if (finished) {
-        return
-      }
-      finished = true
-      cleanup()
-      resolve(result)
-    }
-
-    timer = setTimeout(
-      () => {
-        // Bound slow rc setup so agent discovery can fall back rather than wait forever.
-        lifetime.kill()
-        finish({ segments: [], ok: false, failureReason: 'timeout' })
-      },
-      Math.max(0, deadline - Date.now())
-    )
-
-    const onStdoutData = (chunk: Buffer): void => {
-      stdout += chunk.toString('utf8')
-    }
-
-    const onError = (): void => {
-      finish({ segments: [], ok: false, failureReason: 'spawn_error' })
-    }
-
-    const onClose = (): void => {
-      const segments = parseCapturedPath(stdout, probe.pathDelimiter)
-      if (segments.length === 0) {
-        finish({ segments: [], ok: false, failureReason: 'empty_path' })
-        return
-      }
-      finish({ segments, ok: true, failureReason: 'none' })
-    }
-
-    child.stdout?.on('data', onStdoutData)
-    child.on('error', onError)
-    child.on('close', onClose)
-  })
-}
-
 type HydrateOptions = {
   /** An automatic refresh can join a probe already in progress. */
   force?: boolean | 'if-idle'
@@ -215,6 +132,11 @@ type HydrateOptions = {
 
 /** Cache the profile-loading shell probe for this process; force re-probe after tool installation. */
 export function hydrateShellPath(options: HydrateOptions = {}): Promise<HydrationResult> {
+  const configuring =
+    options.shellOverride === undefined && !options.spawner && pendingShellConfiguration()
+  if (configuring) {
+    return configuring.then((ok) => (ok ? hydrateShellPath(options) : workerFailure))
+  }
   if (cached && (!options.force || (options.force === 'if-idle' && cached.pending))) {
     return cached.result
   }
@@ -231,14 +153,21 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     cached = { result, pending: false }
     return result
   }
-  const spawner = options.spawner ?? spawnShellAndReadPath
+  const spawner =
+    options.spawner ??
+    ((shell: string) => readShellProbePath(shell, shellProbeEnv(), SPAWN_TIMEOUT_MS))
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {
       windowsPathOwnership.restore(process.env)
     }
     const result = await spawner(shell)
-    if (!result.ok && result.failureReason === 'spawn_error' && fallbackShell) {
+    if (
+      result !== workerFailure &&
+      !result.ok &&
+      result.failureReason === 'spawn_error' &&
+      fallbackShell
+    ) {
       return spawner(fallbackShell)
     }
     return result
@@ -248,12 +177,16 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     () => undefined,
     () => undefined
   )
-  const hydration = probe.then((result) => {
+  const hydration: Promise<HydrationResult> = probe.then((result) => {
     if (
       platform === 'win32' &&
       options.shellOverride === undefined &&
-      configurationVersion !== windowsShellConfigurationVersion
+      (configurationVersion !== windowsShellConfigurationVersion ||
+        (!options.spawner && pendingShellConfiguration()))
     ) {
+      if (cached === entry) {
+        cached = null
+      }
       return hydrateShellPath()
     }
     return result
@@ -261,7 +194,10 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   const entry = { result: hydration, pending: true }
   cached = entry
   void hydration.then(
-    () => {
+    (result) => {
+      if (result === workerFailure && cached === entry) {
+        cached = null
+      }
       entry.pending = false
     },
     () => {

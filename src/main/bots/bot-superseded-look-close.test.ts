@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { applyAgentSessionStatusEvent } from '../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
 import { usageLimitStops } from '../../shared/bots/bot-usage-limit-stop'
@@ -15,6 +15,18 @@ import { appendUsageLimitedTurn } from '../native-chat/agent-session-wire/host/t
 import { isUsageLimitChatOpen } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { supersededLimitedLooks } from './bot-look-around-failures'
 import { closeSupersededLook } from './bot-superseded-look-close'
+
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { runtimeBotAutomationSessions } from './bot-automation-sessions'
+import {
+  asRuntime,
+  attachChat,
+  BG_TASK_CHAT,
+  botLoc,
+  makeBot,
+  NO_TASK_CHAT,
+  TASK_CHAT
+} from './bot-finished-chat-close.test-fixture'
 
 const RESET = NOW + 24 * 60 * 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -87,4 +99,38 @@ it('aborts cleanly if the look tab is concurrently reopened before the queued hi
 
   expect(store.isSessionTabVisible(LOOK)).toBe(true)
   expect(isUsageLimitChatOpen(store, LOOK)).toBe(true)
+})
+
+it('a later successful automation retires only unattended usage-limited chats', async () => {
+  rig = await createQueuedMessageTestRig({
+    sessionId: TASK_CHAT,
+    location: botLoc(),
+    restartable: true
+  })
+  const { host, store } = rig
+  setStructuredAgentSessionHost(host)
+  onTestFinished(() => setStructuredAgentSessionHost(null))
+  const bot = makeBot()
+  const sessions = runtimeBotAutomationSessions(asRuntime({ bots: { list: () => [bot] } }))
+  const run = { automationId: 'scheduled', bot }
+  for (const id of [BG_TASK_CHAT, NO_TASK_CHAT]) {
+    expect(await attachChat(host, id, `thread-${id}`)).toMatchObject({ ok: true })
+  }
+  for (const id of [TASK_CHAT, BG_TASK_CHAT]) {
+    await host.setSessionTabVisibility(id, false, undefined, { background: true })
+    const { journal } = await host.conversation(id)
+    await appendUsageLimitedTurn(journal, {
+      fence: store.getRecord(id)!.lease.runtimeFence,
+      resetsAt: RESET
+    })
+    await sessions.release(id, { ...run, scheduledFor: NOW, succeeded: false })
+  }
+  await host.setSessionTabVisibility(TASK_CHAT, true)
+  const reply = await rig.workingSend({ fence: store.getRecord(TASK_CHAT)!.lease.runtimeFence })
+  await rig.settleAccepted(reply, 'reply')
+  await eventually(() => expect(host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+  await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+  await sessions.release(NO_TASK_CHAT, { ...run, scheduledFor: RESET + 1, succeeded: true })
+  expect(store.isSessionInBackground(BG_TASK_CHAT)).toBe(false)
+  expect(store.isSessionInBackground(TASK_CHAT)).toBe(true)
 })
