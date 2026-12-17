@@ -1,7 +1,10 @@
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
+import {
+  isPotentialWindowsGitBashShell,
+  resolveWindowsGitBashShellPathAsync
+} from '../../pty/shell-startup/git-bash'
 import { resolveUnixPaneShellPath } from '../../daemon/shell-readiness/shell-ready'
 import {
   needsPosixPaneShellResolution,
@@ -145,7 +148,7 @@ function createWindowsLocalPtyLaunchPlan(
     seed.launchWslContext = getWslContextFromPreferredDistro(getDefaultWslDistro())
   }
   const normalizedShellFamily = pathWin32.basename(shellFamily).toLowerCase()
-  const resolvedGitBashPath = resolveWindowsGitBashShellPath(shellFamily)
+  const shouldProbeGitBash = isPotentialWindowsGitBashShell(shellFamily)
   // Normalize family names and paths so PowerShell resolution can fall back to inbox powershell.exe.
   const powerShellImplementation = getOptions().getWindowsPowerShellImplementation?.()
   const resolvedShellFamily: WindowsPowerShellShellFamily =
@@ -160,7 +163,7 @@ function createWindowsLocalPtyLaunchPlan(
   })
   const shouldResolvePowerShellFamily =
     powerShellImplementation !== undefined || pathWin32.basename(shellFamily) === shellFamily
-  const finish = (pwsh: string | null): LocalPtyLaunchPlan => {
+  const finish = (pwsh: string | null, resolvedGitBashPath: string | null): LocalPtyLaunchPlan => {
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
@@ -212,9 +215,17 @@ function createWindowsLocalPtyLaunchPlan(
       windowsFallbackAttempts
     })
   }
+  if (shouldProbeGitBash) {
+    return new DeferredLocalPtyLaunchPlan(
+      resolveWindowsGitBashShellPathAsync(shellFamily),
+      (resolvedGitBashPath) => finish(null, resolvedGitBashPath)
+    )
+  }
   return shouldProbePwsh
-    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, finish)
-    : finish(null)
+    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, (pwsh) =>
+        finish(pwsh, null)
+      )
+    : finish(null, null)
 }
 
 export function createLocalPtyLaunchPlan(
@@ -227,9 +238,11 @@ export function createLocalPtyLaunchPlan(
 
   const defaultCwd = getDefaultCwd()
   const cwd = args.cwd || defaultCwd
-  // Validate effective cwd: omitted cwd resolves to a safe default.
+  // Validate effective cwd: omitted cwd resolves to a safe default; explicit Windows drive roots are allowed.
   if (args.command && startupAgentRecognition) {
-    assertSafeAgentStartupCwd(cwd, args.command)
+    assertSafeAgentStartupCwd(cwd, args.command, {
+      allowExplicitWindowsDriveRoot: Boolean(args.cwd?.trim())
+    })
   }
   const wslInfo = process.platform === 'win32' ? parseWslPath(cwd) : null
   const worktreeWslContext =
