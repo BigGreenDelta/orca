@@ -1,4 +1,12 @@
-import { expect } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, onTestFinished, vi } from 'vitest'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import type { TabPerson } from './team-share/teammate-rules'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -8,6 +16,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
+  createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -18,7 +27,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemsRemote } from './bot-items-ops'
-import type { BotItemsStore } from './bot-items-store'
+import { BotItemsStore } from './bot-items-store'
 
 export const HOME = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2100')
 export const TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2101')
@@ -192,5 +201,114 @@ export async function attachPersonalBackgroundChats(
       }
     })
     await r.host.setSessionTabVisibility(sessionId, false, undefined, { background: true })
+  }
+}
+
+export async function setupFinishedChat(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
+  let d: OrchestrationDb | undefined
+  let itemsStore: BotItemsStore | undefined
+  let rig: QueuedMessageTestRig | undefined
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig?.dispose()
+    d?.close()
+    itemsStore?.dispose()
+    rmSync(tmpDir, { recursive: true, force: true })
+  })
+  const db = (d = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+  const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
+  const r = (rig = await createQueuedMessageTestRig({
+    sessionId,
+    location: botLoc(),
+    now,
+    restartable: true
+  }))
+  setStructuredAgentSessionHost(r.host)
+  await eventually(() =>
+    expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
+  )
+  await r.host.setSessionTabVisibility(sessionId, true)
+  expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
+  await r.host.setSessionTabVisibility(HOME, true)
+  const bot = makeBot(HOME)
+  const automations: Automation[] = []
+  const itemWrites = new BotItemWriteRevisions()
+  let onItemsRead: (() => void) | undefined
+  let linkedSessions = new Set<string>()
+  const tabPeople = new Map<string, TabPerson[]>()
+  let lookSessions = new Set<string>()
+  const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
+  const bg = {
+    tidy: new Set<string>(),
+    lookRuns: emptyRuns(),
+    tidyRuns: emptyRuns(),
+    bots: [bot],
+    folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
+  }
+  const runtime = asRuntime({
+    ensureStructuredAgentSessionHost: async () => {},
+    bots: { list: () => bg.bots, assertEnabled: () => {} },
+    requireStore: () => ({
+      getFolderWorkspaces: () => bg.folders,
+      getBots: () => bg.bots,
+      getBotsIncludingPending: () => bg.bots
+    }),
+    chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+    chatTabPersonOf: () => 'owner' as const,
+    closeChatTabs: async () => ({ hostList: true }),
+    captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+    currentLocalStructuredSessionPresentation: () => null,
+    retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+    removeCapturedStructuredSessionSavedTabs: vi.fn(),
+    publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
+      await r.host.setSessionTabVisibility(sid, true)
+    },
+    focusLaunchedChatInHostWindow: vi.fn(),
+    getExistingOrchestrationDb: () => db,
+    getOrchestrationDb: () => db,
+    listAutomations: () => automations,
+    lookAround: {
+      botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
+      botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
+      get: () => ({
+        runs: bg.lookRuns,
+        suggestions: [],
+        dismissals: [],
+        tidyUp: { runs: bg.tidyRuns }
+      })
+    },
+    getExternalConversationSeam: () => ({
+      linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
+    }),
+    botItems: {
+      itemWrites,
+      existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
+    }
+  })
+  return {
+    tabPeople,
+    rig: r,
+    db,
+    store,
+    bot,
+    runtime,
+    automations,
+    itemWrites,
+    bg,
+    reopenItemsStore: () => {
+      itemsStore?.dispose()
+      itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite'))
+      return itemsStore
+    },
+    setOnItemsRead: (fn: (() => void) | undefined) => {
+      onItemsRead = fn
+    },
+    setLinked: (ids: string[]) => {
+      linkedSessions = new Set(ids)
+    },
+    setLook: (ids: string[]) => {
+      lookSessions = new Set(ids)
+    }
   }
 }

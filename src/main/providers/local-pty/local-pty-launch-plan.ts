@@ -1,7 +1,10 @@
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
+import {
+  isPotentialWindowsGitBashShell,
+  resolveWindowsGitBashShellPathAsync
+} from '../../pty/shell-startup/git-bash'
 import { resolveUnixPaneShellPath } from '../../daemon/shell-readiness/shell-ready'
 import {
   needsPosixPaneShellResolution,
@@ -80,17 +83,11 @@ export type LocalPtyLaunchPlan = {
   launchWslDistro: string | null
 }
 
-export class DeferredLocalPtyLaunchPlan<T = string | null> {
+export class DeferredLocalPtyLaunchPlan {
   constructor(
-    private readonly input: T | Promise<T>,
-    private readonly finish: (input: T) => LocalPtyLaunchPlan
+    readonly pending: string | null | Promise<string | null>,
+    readonly finish: (resolved: string | null) => LocalPtyLaunchPlan
   ) {}
-
-  /** Awaits the async input; the caller rechecks cancellation before building the plan. */
-  async settle(): Promise<() => LocalPtyLaunchPlan> {
-    const input = await this.input
-    return () => this.finish(input)
-  }
 }
 
 function finalizeLocalPtyLaunchPlan(
@@ -145,7 +142,7 @@ function createWindowsLocalPtyLaunchPlan(
     seed.launchWslContext = getWslContextFromPreferredDistro(getDefaultWslDistro())
   }
   const normalizedShellFamily = pathWin32.basename(shellFamily).toLowerCase()
-  const resolvedGitBashPath = resolveWindowsGitBashShellPath(shellFamily)
+  const shouldProbeGitBash = isPotentialWindowsGitBashShell(shellFamily)
   // Normalize family names and paths so PowerShell resolution can fall back to inbox powershell.exe.
   const powerShellImplementation = getOptions().getWindowsPowerShellImplementation?.()
   const resolvedShellFamily: WindowsPowerShellShellFamily =
@@ -160,7 +157,7 @@ function createWindowsLocalPtyLaunchPlan(
   })
   const shouldResolvePowerShellFamily =
     powerShellImplementation !== undefined || pathWin32.basename(shellFamily) === shellFamily
-  const finish = (pwsh: string | null): LocalPtyLaunchPlan => {
+  const finish = (pwsh: string | null, resolvedGitBashPath: string | null): LocalPtyLaunchPlan => {
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
@@ -212,15 +209,23 @@ function createWindowsLocalPtyLaunchPlan(
       windowsFallbackAttempts
     })
   }
+  if (shouldProbeGitBash) {
+    return new DeferredLocalPtyLaunchPlan(
+      resolveWindowsGitBashShellPathAsync(shellFamily),
+      (resolvedGitBashPath) => finish(null, resolvedGitBashPath)
+    )
+  }
   return shouldProbePwsh
-    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, finish)
-    : finish(null)
+    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, (pwsh) =>
+        finish(pwsh, null)
+      )
+    : finish(null, null)
 }
 
 export function createLocalPtyLaunchPlan(
   args: PtySpawnOptions,
   getOptions: () => LocalPtyProviderOptions
-): LocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan<string> {
+): LocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan {
   const startupAgentRecognition = args.command
     ? recognizeAgentProcessFromCommandLine(args.command)
     : null
@@ -285,7 +290,7 @@ export function createLocalPtyLaunchPlan(
   return needsPosixPaneShellResolution(requestedShellPath)
     ? new DeferredLocalPtyLaunchPlan(
         resolvePosixPaneShellPathForSpawn(requestedShellPath, posixPwshResolverPath(args.env)),
-        finish
+        (path) => finish(path ?? requestedShellPath)
       )
     : finish(requestedShellPath)
 }
