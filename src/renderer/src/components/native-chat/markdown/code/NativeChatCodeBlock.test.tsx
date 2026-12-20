@@ -46,6 +46,11 @@ const show = (container: HTMLElement, visible: boolean) =>
     report?.([{ target: pre, isIntersecting: visible }])
   })
 
+it('wraps long lines in a fresh chat code block', () => {
+  const { container } = render(<NativeChatCodeBlock>{'x'.repeat(200)}</NativeChatCodeBlock>)
+  expect(container.querySelector('pre')?.classList.contains('whitespace-pre-wrap')).toBe(true)
+})
+
 it('colors chat blocks at once, never waiting to be seen', () => {
   const { container } = render(<NativeChatCodeBlock language="ts">{code(3)}</NativeChatCodeBlock>)
   // Colored on the first render: no plain frame before an observer reports.
