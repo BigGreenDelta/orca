@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
@@ -42,6 +43,10 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
 
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
+  // The published file is built from official sources, not from this build's.
+  if (isCustomBuild()) {
+    return
+  }
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()

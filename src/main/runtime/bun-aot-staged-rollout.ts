@@ -31,6 +31,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
+import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
@@ -118,7 +119,8 @@ async function findDaemonJitRuntime(
   if (isBundled) {
     return bundledPath
   }
-  return findReadyDaemonJitRuntime(userDataPath, appVersion)
+  // An official Orca of the same version may have left its own download in this profile.
+  return isCustomBuild() ? null : findReadyDaemonJitRuntime(userDataPath, appVersion)
 }
 
 /** Runs before any helper launches, for installs the shared rollout already admits. */

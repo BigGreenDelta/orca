@@ -102,3 +102,16 @@ it.skipIf(process.platform === 'win32')(
     expect(requestsFor('1.4.324')).toHaveLength(2)
   }
 )
+
+it('never fetches the official runtime for a custom build', async () => {
+  for (const cleanup of quit) {
+    cleanup()
+  }
+  selection = 'on'
+  vi.stubGlobal('ORCA_SELF_UPDATE_DISABLED', true)
+  startDaemonJitDelivery()
+  await prestageDaemonJitRuntime('1.4.323')
+  await passThenOffer(DAY_MS, '1.4.323')
+  vi.unstubAllGlobals()
+  expect(requests).toEqual([])
+})

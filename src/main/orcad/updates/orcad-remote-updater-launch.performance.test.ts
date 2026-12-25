@@ -92,6 +92,18 @@ describe('updater load at launch', () => {
     expect(counts.fileCalls).toBe(0)
   })
 
+  it('loads no updater in a custom build, which official releases must not replace', async () => {
+    vi.stubGlobal('ORCA_SELF_UPDATE_DISABLED', true)
+    counts.updaterLoads = 0
+
+    await expect(
+      configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, installedPackage('node 24.1.0'))
+    ).resolves.toBe(false)
+    vi.unstubAllGlobals()
+
+    expect(counts.updaterLoads).toBe(0)
+  })
+
   it('loads nothing for an unknown install and loads the updater once for a server package', async () => {
     const unknown = installedPackage('runtime other')
     const node = installedPackage('node 24.1.0')
