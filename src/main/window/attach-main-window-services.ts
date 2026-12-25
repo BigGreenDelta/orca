@@ -205,7 +205,8 @@ export async function attachMainWindowServices(
   registerTccPromptNoticeHandlers(mainWindow)
   scheduleMainWindowAutoUpdaterSetup(mainWindow, nativeSettings, {
     ...options,
-    hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+    hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? []),
+    runCustomBuildAutomation: (automationId) => runtime.runAutomationNow(automationId)
   })
   registerRuntimeWindowLifecycle(mainWindow, runtime)
 

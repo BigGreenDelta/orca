@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
+import type { CustomBuildSetupOptions } from '../custom-build/custom-build-files'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -44,21 +45,22 @@ import type {
 } from './updater-state'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
-export type UpdaterSetupOptions = UpdateNudgeStore & {
-  getMainWindow?: () => BrowserWindow | null
-  getLastUpdateCheckAt?: () => number | null
-  onBeforeQuit?: () => void | Promise<void>
-  setLastUpdateCheckAt?: (timestamp: number) => void
-  getReleaseChannelOverride?: () => ReleaseChannel | null
-  getTeamUpdatePolicy?: () => TeamUpdatePolicy | undefined
-  onTeamUpdatePolicyChanged?: (listener: () => void) => void
-  teamRestart?: TeamRestartOptions
-  getUpdateDelayDays?: () => number
-  getAutomaticUpdateMode?: () => AutomaticUpdateMode
-  getAutomaticUpdates?: () => boolean
-  installMode?: UpdateInstallMode
-  onBeforeQuitFailure?: PreQuitCleanupFailureMode
-}
+export type UpdaterSetupOptions = UpdateNudgeStore &
+  CustomBuildSetupOptions & {
+    getMainWindow?: () => BrowserWindow | null
+    getLastUpdateCheckAt?: () => number | null
+    onBeforeQuit?: () => void | Promise<void>
+    setLastUpdateCheckAt?: (timestamp: number) => void
+    getReleaseChannelOverride?: () => ReleaseChannel | null
+    getTeamUpdatePolicy?: () => TeamUpdatePolicy | undefined
+    onTeamUpdatePolicyChanged?: (listener: () => void) => void
+    teamRestart?: TeamRestartOptions
+    getUpdateDelayDays?: () => number
+    getAutomaticUpdateMode?: () => AutomaticUpdateMode
+    getAutomaticUpdates?: () => boolean
+    installMode?: UpdateInstallMode
+    onBeforeQuitFailure?: PreQuitCleanupFailureMode
+  }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
   private readonly linuxPackageRecovery = new LinuxPackageRecoveryActions({

@@ -17,9 +17,11 @@ import type { ReleaseBuildListOptions } from './releases/updater-release-build-c
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
 import { setDesktopReportUpdateStatus } from '../orca-profiles/cloud-auth/desktop-client-report'
+import { isCustomBuild } from './custom-build/custom-build-flag'
+import { CustomBuildUpdater } from './custom-build/custom-build-updater'
 import { registerUpdaterService } from './updater-service-slot'
 
-const updater = new UpdaterSetup()
+const updater = isCustomBuild() ? new CustomBuildUpdater() : new UpdaterSetup()
 setDesktopReportUpdateStatus(() => updater.getUpdateStatus())
 registerUpdaterService({
   getUpdateStatus: () => updater.getUpdateStatus(),

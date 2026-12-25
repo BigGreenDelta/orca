@@ -1,6 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  customBuildBuildingLabel,
+  customBuildProblemTitle
+} from '@/app-shell/updates/custom-build-copy'
 import type { AppState } from '@/store/types'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 
@@ -91,12 +95,17 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
     const p = s.state === 'downloading' ? Math.max(0, Math.min(100, Math.round(s.percent))) : 0
     label =
       appKind === 'dl'
-        ? t('sidebarPill.dl', 'Downloading {{p}}%', { p })
+        ? s.customBuild
+          ? customBuildBuildingLabel(t)
+          : t('sidebarPill.dl', 'Downloading {{p}}%', { p })
         : t('sidebarPill.prep', 'Preparing…')
   } else if (appKind === 'fail') {
     phase = 'failed'
-    label = t('sidebarPill.orcaFail', 'Orca failed')
-    ak = 'retry'
+    label = s.customBuild
+      ? customBuildProblemTitle(s.customBuild.phase, t)
+      : t('sidebarPill.orcaFail', 'Orca failed')
+    // The person must read what the build asks before starting it over.
+    ak = s.customBuild?.phase === 'needs-you' ? null : 'retry'
   } else {
     phase = 'offer'
     if (appKind === 'ready' || appKind === 'ready-man') {
@@ -114,7 +123,9 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
 
   const actLabel =
     ak === 'update'
-      ? t('agentCliUpdate.update', 'Update')
+      ? s.customBuild
+        ? t('updates.customBuild.buildShort', 'Build')
+        : t('agentCliUpdate.update', 'Update')
       : ak === 'restart'
         ? t('sidebarPill.restart', 'Restart')
         : t('common.retry', 'Retry')

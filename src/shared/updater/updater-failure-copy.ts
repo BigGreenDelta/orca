@@ -51,6 +51,13 @@ export const UPDATER_FAILURE_COPY = {
   releaseRepoNotFound: 'No releases repository found at {{repo}}.',
   releaseListFailed: 'Could not list {{channel}} builds (HTTP {{status}}).',
   releaseListUnreadable: 'Could not read the {{channel}} release list.',
+  customBuildNotConfigured:
+    'No build automation is set. Put its id in {{path}} as automationId, then try again.',
+  customBuildStartFailed: 'The build could not start: {{reason}}',
+  customBuildStalled: 'The build stopped reporting progress.',
+  customBuildNeedsYou: 'The build is waiting for you.',
+  customBuildFailed: 'The build did not finish.',
+  customBuildSwitchFailed: 'Nothing was changed: {{reason}}',
   rateLimitedSoon: 'GitHub rate limit reached. Try again in a few minutes.',
   rateLimitedSoonSignedOut:
     "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",

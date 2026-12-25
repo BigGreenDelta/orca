@@ -143,8 +143,9 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    hasStartedDownload.current = true
-    if (!reassuranceSeen) {
+    // A finished custom build waits for its own click; only a download continues into the install.
+    hasStartedDownload.current = !status.customBuild
+    if (!reassuranceSeen && !status.customBuild) {
       markReassuranceSeen()
     }
     void window.api.updater.download()
@@ -273,6 +274,7 @@ export function UpdateCard(): React.JSX.Element | null {
       : 'animate-update-card-enter'
   const showReassurance =
     !reassuranceSeen &&
+    !status.customBuild &&
     ((status.state === 'available' && !status.externallyManaged) || status.state === 'downloading')
   return (
     <div ref={cardRootRef} className="flex flex-col gap-3">

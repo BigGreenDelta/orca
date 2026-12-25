@@ -1,4 +1,7 @@
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import type {
+  CustomBuildUpdate,
+  UpdateStatus
+} from '../../../../../shared/updater/update-status-types'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
 
 export type UpdateStatusLine =
@@ -11,6 +14,8 @@ export type UpdateStatusLine =
   | { kind: 'unsupported-system' }
   | { kind: 'available'; version: string }
   | { kind: 'downloading'; version: string; percent: number }
+  | { kind: 'building' }
+  | { kind: 'build-problem'; phase: CustomBuildUpdate['phase'] }
   | { kind: 'ready'; version: string }
   | { kind: 'installing'; version: string }
   | { kind: 'install-on-quit' }
@@ -21,6 +26,7 @@ export type UpdateStatusActionKind =
   | 'check'
   | 'skip-delay'
   | 'download'
+  | 'build'
   | 'progress'
   | 'restart'
   | 'retry-install'
@@ -73,6 +79,7 @@ function notesFor(status: UpdateStatus, version: string): string | null {
 const SECONDARY_CHECK_PRIMARIES = new Set<UpdateStatusActionKind>([
   'skip-delay',
   'download',
+  'build',
   'restart',
   'retry-install',
   'quit'
@@ -165,13 +172,15 @@ function getPrimaryModel(
       return {
         line: { kind: 'available', version: status.version },
         // A package manager owns this install, so the only useful action is another check.
-        action: act(status.externallyManaged ? 'check' : 'download'),
+        action: act(status.externallyManaged ? 'check' : status.customBuild ? 'build' : 'download'),
         details: status.externallyManaged ? 'externally-managed' : null,
         notesVersion: notesFor(status, status.version)
       }
     case 'downloading':
       return {
-        line: { kind: 'downloading', version: status.version, percent: status.percent },
+        line: status.customBuild
+          ? { kind: 'building' }
+          : { kind: 'downloading', version: status.version, percent: status.percent },
         action: act('progress'),
         details: null,
         notesVersion: null
@@ -193,6 +202,14 @@ function getPrimaryModel(
         notesVersion: notesFor(status, status.version)
       }
     case 'error': {
+      if (status.customBuild) {
+        return {
+          line: { kind: 'build-problem', phase: status.customBuild.phase },
+          action: act(status.retryAction === 'install' ? 'retry-install' : 'build'),
+          details: 'message',
+          notesVersion: null
+        }
+      }
       const canRetryInstall = status.retryAction === 'install' && status.retryable !== false
       // A stuck macOS staging can't be fixed by another check; the button stays visible but off.
       const stuck = status.messageCode === 'macStagingTimeout'

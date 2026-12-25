@@ -1,6 +1,11 @@
 import type React from 'react'
 import { AlertCircle, CheckCircle2, Clock3, Download, Loader2, RefreshCw } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  customBuildBuildingLabel,
+  customBuildProblemTitle
+} from '@/app-shell/updates/custom-build-copy'
+import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import type { AppState } from '@/store/types'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
@@ -37,6 +42,28 @@ export function appUpdateNotice(
     return null
   }
   const name = t('statusBar.attention.orca', 'Orca')
+  if (status.customBuild && status.state !== 'downloaded') {
+    const building = status.state === 'downloading'
+    return {
+      id: 'app',
+      name,
+      icon: building ? (
+        <Loader2
+          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
+        />
+      ) : (
+        <AlertCircle className={`${ICON} text-status-warning-text`} />
+      ),
+      status: building
+        ? customBuildBuildingLabel(t)
+        : customBuildProblemTitle(status.customBuild.phase, t),
+      tooltip: building
+        ? t('updates.customBuild.buildingTitle', 'Preparing your build')
+        : updaterMessageText(status),
+      attention: !building,
+      count: 1
+    }
+  }
   if (status.state === 'downloading') {
     const pct = Math.max(0, Math.min(100, Math.round(status.percent)))
     return {

@@ -29375,7 +29375,13 @@
       "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
       "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
       "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
-      "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+      "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
+      "customBuildNotConfigured": "No build automation is set. Put its id in {{path}} as automationId, then try again.",
+      "customBuildStartFailed": "The build could not start: {{reason}}",
+      "customBuildStalled": "The build stopped reporting progress.",
+      "customBuildNeedsYou": "The build is waiting for you.",
+      "customBuildFailed": "The build did not finish.",
+      "customBuildSwitchFailed": "Nothing was changed: {{reason}}"
     },
     "automatic": {
       "downloading": "Downloading Orca {{version}}…",
@@ -29397,7 +29403,23 @@
       "deadline": "Restart by {{deadline}}. Orca saves your sessions before restarting.",
       "download": "Open downloads"
     },
-    "remoteUpdateBusy": "This server is already updating. Check again once it finishes."
+    "remoteUpdateBusy": "This server is already updating. Check again once it finishes.",
+    "customBuild": {
+      "needsYouTitle": "Build needs you",
+      "switchFailedTitle": "Could not switch builds",
+      "failedTitle": "Build failed",
+      "building": "Building…",
+      "offer": "Orca {{version}} is out. Your version can be built on top of it while you keep working.",
+      "build": "Build our version",
+      "buildingTitle": "Preparing your build",
+      "readyTitle": "Your build is ready",
+      "buildingSummary": "Orca {{version}} is being merged, built and tested. You can keep working.",
+      "readySummary": "{{label}} is built and tested. Restarting backs up your profile first, so Orca stays closed for about a minute.",
+      "restart": "Restart to update",
+      "buildShort": "Build",
+      "switchedNotOpened": "The new build is in place, but it did not open. Start Orca from the application menu.",
+      "notSwitched": "Could not switch to the new build. Your previous Orca is opening again."
+    }
   },
   "jira": {
     "connect": {

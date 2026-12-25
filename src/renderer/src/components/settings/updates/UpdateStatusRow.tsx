@@ -18,6 +18,10 @@ import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row
 import { UpdateStatusDetails } from './UpdateStatusDetails'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
+import {
+  customBuildBuildingLabel,
+  customBuildProblemTitle
+} from '@/app-shell/updates/custom-build-copy'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
@@ -75,6 +79,10 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
           percent: percent(line.percent)
         })
       }
+    case 'building':
+      return { full: customBuildBuildingLabel(t) }
+    case 'build-problem':
+      return { full: customBuildProblemTitle(line.phase, t), tone: 'destructive' }
     case 'ready':
       return {
         full: t('settings.about.status.ready', '{{version}} ready', { version: line.version })
@@ -283,6 +291,7 @@ export function UpdateStatusRow({
           // falls back to the raw text) keeps monospace lines.
           prose={
             model.details !== 'message' ||
+            Boolean(status.customBuild) ||
             (status.state === 'error' && hasTranslatedUpdaterMessage(status))
           }
         />
@@ -367,6 +376,12 @@ function UpdateStatusAction({
         </Button>
       )
     }
+    case 'build':
+      return (
+        <Button type="button" size="sm" className="h-7" onClick={onDownload}>
+          {t('updates.customBuild.build', 'Build our version')}
+        </Button>
+      )
     case 'download':
       return (
         <Button type="button" size="sm" className="h-7" onClick={onDownload}>

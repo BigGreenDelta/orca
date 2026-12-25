@@ -10,7 +10,29 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
+import { customBuildProblemTitle } from '@/app-shell/updates/custom-build-copy'
 import { isHttp2ProtocolError } from './update-card-visibility'
+
+/** Never links the official download: installing it would replace the custom build. */
+function customBuildErrorModel(
+  status: UpdateStatus,
+  installError: string | null,
+  onRetryBuild: () => void,
+  onRetryRestart: () => void,
+  t: Translate
+): UpdateErrorCardModel {
+  const phase = status.customBuild?.phase
+  const buildProblem = phase === 'failed' || phase === 'needs-you'
+  return {
+    variant: phase === 'needs-you' ? 'waiting' : 'default',
+    title: customBuildProblemTitle(phase, t),
+    summary: installError ?? (status.state === 'error' ? updaterMessageText(status) : ''),
+    primaryAction: {
+      label: t('auto.components.UpdateCard.2c2d3e03ca', 'Try Again'),
+      onClick: buildProblem ? onRetryBuild : onRetryRestart
+    }
+  }
+}
 
 export function buildUpdateCardErrorModel(
   {
@@ -66,6 +88,9 @@ export function buildUpdateCardErrorModel(
       },
       deferLabel: t('updates.installOnQuit.later', 'Later')
     }
+  }
+  if (status.customBuild && (status.state === 'error' || installError)) {
+    return customBuildErrorModel(status, installError, onRetryDownload, onInstallRetry, t)
   }
   if (status.state !== 'error') {
     return status.state === 'downloaded' && installError

@@ -1,6 +1,7 @@
 // @protected-copy scope=file
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { customBuildProblemTitle } from '@/app-shell/updates/custom-build-copy'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 
 export function isUpdateCardVisible({
@@ -50,6 +51,12 @@ export function isUpdateCardVisible({
 }
 
 export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = translate): string {
+  if (status.customBuild && status.state === 'downloading') {
+    return t('updates.customBuild.buildingTitle', 'Preparing your build')
+  }
+  if (status.customBuild && status.state === 'error') {
+    return customBuildProblemTitle(status.customBuild.phase, t)
+  }
   switch (status.state) {
     case 'idle':
       return t('auto.components.UpdateCard.aria.statusIdle', 'Update status')

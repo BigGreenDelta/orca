@@ -30403,7 +30403,13 @@
       "rateLimitedInMinutes_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты.",
       "rateLimitedInMinutes_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут.",
       "rateLimitedInMinutesSignedOut_few": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минуты или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи.",
-      "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи."
+      "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи.",
+      "customBuildNotConfigured": "Автоматизация сборки не задана. Впишите её id в {{path}} как automationId и повторите.",
+      "customBuildStartFailed": "Не удалось начать сборку: {{reason}}",
+      "customBuildStalled": "Сборка перестала сообщать о ходе работы.",
+      "customBuildNeedsYou": "Сборка ждёт вас.",
+      "customBuildFailed": "Сборка не завершилась.",
+      "customBuildSwitchFailed": "Ничего не изменено: {{reason}}"
     },
     "automatic": {
       "downloading": "Загрузка Orca {{version}}…",
@@ -30428,6 +30434,22 @@
     "remoteUpdateBusy": "Этот сервер уже обновляется. Проверьте снова, когда обновление завершится.",
     "releaseNotReady": {
       "title": "Обновление пока недоступно"
+    },
+    "customBuild": {
+      "offer": "Вышла Orca {{version}}. Вашу версию можно собрать на её основе, пока вы работаете.",
+      "build": "Собрать нашу версию",
+      "buildShort": "Собрать",
+      "building": "Сборка…",
+      "buildingTitle": "Сборка готовится",
+      "buildingSummary": "Orca {{version}}: идут слияние, сборка и проверка. Можно продолжать работу.",
+      "readyTitle": "Ваша сборка готова",
+      "readySummary": "{{label}} собрана и проверена. Перед перезапуском сохраняется копия профиля, поэтому Orca будет закрыта около минуты.",
+      "restart": "Перезапустить и обновить",
+      "needsYouTitle": "Сборка ждёт вас",
+      "switchFailedTitle": "Не удалось сменить сборку",
+      "failedTitle": "Сборка не удалась",
+      "switchedNotOpened": "Новая сборка установлена, но не открылась. Запустите Orca из меню приложений.",
+      "notSwitched": "Не удалось перейти на новую сборку. Прежняя Orca сейчас откроется снова."
     }
   },
   "jira": {

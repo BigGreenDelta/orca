@@ -52,6 +52,7 @@ type UpdaterSetupHooks = {
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
   hasWorkingAgents?: () => boolean
+  runCustomBuildAutomation?: UpdaterSetupOptions['runCustomBuildAutomation']
 }
 
 type UpdaterPolicyModule = {
@@ -143,7 +144,8 @@ function buildUpdaterSetupOptions(
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
-    installMode: options?.updateInstallMode
+    installMode: options?.updateInstallMode,
+    runCustomBuildAutomation: options?.runCustomBuildAutomation
   }
 }
 

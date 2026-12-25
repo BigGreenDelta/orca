@@ -84,6 +84,15 @@ export type TeamUpdateRestart = { deadlineAt: number } & (
   | { phase: 'countdown'; countdownEndsAt: number }
 )
 
+/** Set only by a custom build: official releases are offered as a new build of its own. */
+export type CustomBuildUpdate = {
+  phase: 'offer' | 'building' | 'needs-you' | 'failed' | 'ready' | 'switch-failed'
+  /** Name of the finished build. */
+  label?: string
+  /** Progress note from the build pipeline, in its own words. */
+  message?: string
+}
+
 export type UpdateStatus = (
   | { state: 'idle' }
   | { state: 'checking'; userInitiated?: boolean }
@@ -140,6 +149,7 @@ export type UpdateStatus = (
     }
 ) & {
   source?: UpdateSource
+  customBuild?: CustomBuildUpdate
   automaticDownload?: boolean
   requiredByTeam?: boolean
   /** Emergency requirements share the managed restart flow. */

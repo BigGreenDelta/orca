@@ -8,6 +8,7 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { useTranslate } from '@/i18n/use-translate'
+import { CustomBuildCardContent } from './CustomBuildCardContent'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
 import {
   UpdateAvailableRichContent,
@@ -95,6 +96,18 @@ export function UpdateCardStateContent({
   }
   if (errorCard) {
     return <UpdateErrorCardContent {...errorCard} onClose={onCollapse} />
+  }
+  if (status.customBuild) {
+    return (
+      <CustomBuildCardContent
+        status={status}
+        update={status.customBuild}
+        onBuild={onUpdate}
+        onRestart={onInstallRetry}
+        onDismiss={onDismiss}
+        onCollapse={onCollapse}
+      />
+    )
   }
   if (status.state === 'downloaded') {
     if (status.installing) {

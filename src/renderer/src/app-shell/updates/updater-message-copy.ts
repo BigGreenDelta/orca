@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { LinuxPackageCommandUnavailableReason } from '../../../../shared/updater/update-status-types'
 import { isReleaseChannel, type ReleaseChannel } from '../../../../shared/updater/release-channel'
 import { PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND } from '../../../../shared/updater/profile-state-build-compatibility'
+import { CUSTOM_BUILD_FAILURES } from './custom-build-failure-copy'
 import {
   UPDATER_FAILURE_COPY,
   type UpdaterFailureCode
@@ -21,11 +22,14 @@ export function getReleaseChannelLabel(channel: string, t: Translate = translate
   return isReleaseChannel(id) ? CHANNEL_LABELS[id](t) : channel
 }
 
-type Param = (name: string) => string | null
+export type UpdaterMessageParam = (name: string) => string | null
 type CountParam = (name: string) => number | null
 
 // null = required params missing; caller shows the host's English message.
-const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => string | null> = {
+const COPY: Record<
+  UpdaterFailureCode,
+  (param: UpdaterMessageParam, count: CountParam) => string | null
+> = {
   automaticInstallTerminalBusy: () =>
     translate(
       'updates.failure.automaticInstallTerminalBusy',
@@ -202,6 +206,7 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
           { channel: getReleaseChannelLabel(channel) }
         )
   },
+  ...CUSTOM_BUILD_FAILURES,
   rateLimitedSoon: () =>
     translate('updates.failure.rateLimitedSoon', UPDATER_FAILURE_COPY.rateLimitedSoon),
   rateLimitedSoonSignedOut: () =>

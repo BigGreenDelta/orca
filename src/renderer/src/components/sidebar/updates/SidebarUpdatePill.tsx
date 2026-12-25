@@ -105,7 +105,9 @@ export function SidebarUpdatePill() {
     v.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
     v.appKind === 'avail'
-      ? t('agentCliUpdate.update', 'Update')
+      ? updateStatus.customBuild
+        ? t('updates.customBuild.build', 'Build our version')
+        : t('agentCliUpdate.update', 'Update')
       : v.appKind === 'ready'
         ? t('sidebarPill.restart', 'Restart')
         : t('sidebarPill.details', 'Details')
@@ -116,7 +118,9 @@ export function SidebarUpdatePill() {
         {v.phase === 'offer'
           ? ''
           : v.phase === 'updating'
-            ? t('agentCliUpdate.updating', 'Updating…')
+            ? updateStatus.customBuild
+              ? v.label
+              : t('agentCliUpdate.updating', 'Updating…')
             : v.label}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
