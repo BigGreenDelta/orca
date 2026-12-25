@@ -21,11 +21,16 @@ export type CustomBuildSnapshot = {
   now: number
 }
 
+/** When a silent build starts to count as failed; null for a state that may last. */
+export function stallsAt(record: CustomBuildRecord | null): number | null {
+  return record?.state === 'requested' || record?.state === 'building'
+    ? record.updatedAtMs + STALLED_AFTER_MS[record.state]
+    : null
+}
+
 function isStalled(record: CustomBuildRecord, now: number): boolean {
-  return (
-    (record.state === 'requested' || record.state === 'building') &&
-    now - record.updatedAtMs > STALLED_AFTER_MS[record.state]
-  )
+  const deadline = stallsAt(record)
+  return deadline !== null && now >= deadline
 }
 
 /** The record stops counting once this build already contains its release. */

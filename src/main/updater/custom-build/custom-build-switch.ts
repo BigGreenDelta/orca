@@ -50,6 +50,7 @@ export function customBuildSwitchScript(options: {
     `failure=${quotePosixShell(join(dir, 'switch-error'))}`,
     ...restoredEnvironment(env),
     'cd /',
+    'rm -f "$failure"',
     'tell() { notify-send -u critical -a Orca Orca "$1" >/dev/null 2>&1 || :; }',
     `${quoteCommand(switchCommand)} >"$log" 2>&1 </dev/null`,
     'code=$?',

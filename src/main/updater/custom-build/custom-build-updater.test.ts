@@ -6,13 +6,12 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+
 import type * as AppRelaunch from '../../startup/quit/app-relaunch'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { customBuildSwitchScript } from './custom-build-switch'
@@ -22,7 +21,7 @@ const state = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
   return {
     userData: '',
-    officialTag: 'v1.1.0' as string | null,
+    fileChanged: (): void => {},
     autoUpdater: Object.assign(new EventEmitter(), {
       setFeedURL: vi.fn(),
       checkForUpdates: vi.fn(),
@@ -49,10 +48,15 @@ vi.mock('electron', async () => {
 })
 vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => state.autoUpdater }))
 vi.mock('../mac-install/macos-shipit-scheduling', () => ({ configureMacShipItScheduling: vi.fn() }))
+vi.mock('../../filesystem/directory-entry-watch', () => ({
+  watchDirectoryEntries: (_dir: string, _names: string[], onChange: () => void) => {
+    state.fileChanged = onChange
+  }
+}))
 vi.mock('../nudges/nudge-campaign', () => ({ fetchNudge: async () => null }))
 vi.mock('../updater-lifecycle-diagnostics', () => ({ recordUpdaterLifecycle: vi.fn() }))
 vi.mock('../releases/updater-latest-stable-release', () => ({
-  fetchLatestStableReleaseTag: async () => ({ tag: state.officialTag })
+  fetchLatestStableReleaseTag: async () => ({ tag: officialTag })
 }))
 vi.mock('../../startup/quit/app-relaunch', async (original) => ({
   ...(await original<typeof AppRelaunch>()),
@@ -60,6 +64,7 @@ vi.mock('../../startup/quit/app-relaunch', async (original) => ({
   quitForRegisteredRelaunch: state.quit
 }))
 
+let officialTag: string | null = null
 const READY = { version: '1.1.0', state: 'ready', label: 'mine-21', switchCommand: ['/bin/true'] }
 const runAutomation =
   vi.fn<
@@ -84,13 +89,12 @@ function createUpdater(): CustomBuildUpdater {
 async function offered(): Promise<CustomBuildUpdater> {
   const updater = createUpdater()
   updater.checkForUpdatesFromMenu()
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.waitFor(() => expect(updater.getUpdateStatus().state).not.toBe('checking'))
   return updater
 }
 
-async function statusAfterPoll(updater: CustomBuildUpdater): Promise<UpdateStatus> {
-  await vi.advanceTimersByTimeAsync(3_000)
-  return updater.getUpdateStatus()
+async function becomes(updater: CustomBuildUpdater, status: object): Promise<void> {
+  await vi.waitFor(() => expect(updater.getUpdateStatus()).toMatchObject(status))
 }
 
 beforeEach(() => {
@@ -98,7 +102,7 @@ beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
   state.userData = mkdtempSync(join(tmpdir(), 'custom-build-'))
   state.app.getPath = () => state.userData
-  state.officialTag = 'v1.1.0'
+  officialTag = 'v1.1.0'
   dir = join(state.userData, 'custom-build')
   mkdirSync(dir)
   writeFileSync(join(dir, 'config.json'), '{"automationId":"automation-1"}')
@@ -132,48 +136,47 @@ describe('CustomBuildUpdater', () => {
   })
 
   it('reports up to date, and an unreachable release page', async () => {
-    state.officialTag = 'v1.0.0'
+    officialTag = 'v1.0.0'
     const updater = await offered()
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'not-available' })
 
-    state.officialTag = null
+    officialTag = null
     updater.checkForUpdatesFromMenu()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(updater.getUpdateStatus()).toMatchObject({
-      state: 'error',
-      messageCode: 'updateServerUnreachable'
-    })
+    await becomes(updater, { state: 'error', messageCode: 'updateServerUnreachable' })
   })
 
   it('starts one build however often it is clicked, also after a restart', async () => {
     const updater = await offered()
     updater.downloadUpdate()
     updater.downloadUpdate()
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(runAutomation).toHaveBeenCalledTimes(1))
     pipelineWrites({ version: '1.1.0', state: 'building', message: 'Merging' })
     updater.downloadUpdate()
     const restarted = await offered()
     restarted.downloadUpdate()
+    await vi.advanceTimersByTimeAsync(1_000)
+    restarted.downloadUpdate()
 
-    expect(runAutomation).toHaveBeenCalledExactlyOnceWith('automation-1')
-    expect(restarted.getUpdateStatus()).toMatchObject({
+    await becomes(restarted, {
       state: 'downloading',
       customBuild: { phase: 'building', message: 'Merging' }
     })
+    expect(runAutomation).toHaveBeenCalledExactlyOnceWith('automation-1')
   })
 
   it.each(['failed', 'needs-you'])('shows a %s build and lets it be requested again', async (s) => {
     const updater = await offered()
     pipelineWrites({ version: '1.1.0', state: s, message: 'Tests failed' })
+    state.fileChanged()
 
-    expect(await statusAfterPoll(updater)).toMatchObject({
+    await becomes(updater, {
       state: 'error',
       message: 'Tests failed',
       customBuild: { phase: s }
     })
     updater.downloadUpdate()
-    expect(updater.getUpdateStatus()).toMatchObject({ customBuild: { phase: 'building' } })
-    expect(runAutomation).toHaveBeenCalledTimes(1)
+    await becomes(updater, { customBuild: { phase: 'building' } })
+    await vi.waitFor(() => expect(runAutomation).toHaveBeenCalledTimes(1))
   })
 
   it('offers the next official release after an older one failed', async () => {
@@ -187,39 +190,39 @@ describe('CustomBuildUpdater', () => {
     rmSync(join(dir, 'config.json'))
     const updater = await offered()
     updater.downloadUpdate()
-    expect(updater.getUpdateStatus()).toMatchObject({ messageCode: 'customBuildNotConfigured' })
+    await becomes(updater, { messageCode: 'customBuildNotConfigured' })
 
     writeFileSync(join(dir, 'config.json'), '{"automationId":"automation-1"}')
     runAutomation.mockResolvedValueOnce({ status: 'dispatch_failed', error: 'Bot is gone' })
     updater.downloadUpdate()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(updater.getUpdateStatus()).toMatchObject({
+    await becomes(updater, {
       messageCode: 'customBuildStartFailed',
       messageParams: { reason: 'Bot is gone' }
     })
 
     updater.downloadUpdate()
-    expect(updater.getUpdateStatus()).toMatchObject({ customBuild: { phase: 'building' } })
+    await becomes(updater, { customBuild: { phase: 'building' } })
   })
 
   it('stops waiting for a build that went silent', async () => {
     pipelineWrites({ version: '1.1.0', state: 'building' })
     const updater = await offered()
-    const sevenHoursAgo = Date.now() / 1000 - 7 * 3600
-    utimesSync(join(dir, 'status.json'), sevenHoursAgo, sevenHoursAgo)
+    expect(updater.getUpdateStatus()).toMatchObject({ customBuild: { phase: 'building' } })
 
-    expect(await statusAfterPoll(updater)).toMatchObject({ messageCode: 'customBuildStalled' })
+    await vi.advanceTimersByTimeAsync(6 * 3_600_000 + 60_000)
+    await becomes(updater, { messageCode: 'customBuildStalled' })
   })
 
   it('ignores a build this Orca already runs, and one that cannot be switched to', async () => {
-    state.officialTag = 'v1.0.0'
+    officialTag = 'v1.0.0'
     pipelineWrites({ ...READY, version: '1.0.0' })
     const updater = await offered()
     expect(updater.getUpdateStatus().state).toBe('not-available')
     expect(updater.quitAndInstall('manual').accepted).toBe(false)
 
     pipelineWrites({ ...READY, switchCommand: ['relative/switch'] })
-    expect(await statusAfterPoll(updater)).toMatchObject({ customBuild: { phase: 'failed' } })
+    state.fileChanged()
+    await becomes(updater, { customBuild: { phase: 'failed' } })
     expect(updater.quitAndInstall('manual').accepted).toBe(false)
   })
 
@@ -255,7 +258,6 @@ describe('CustomBuildUpdater', () => {
       messageParams: { reason: 'Backup did not verify' }
     })
     expect(updater.quitAndInstall('manual').accepted).toBe(true)
-    expect(existsSync(join(dir, 'switch-error'))).toBe(false)
   })
 })
 
@@ -291,6 +293,7 @@ describe.skipIf(process.platform === 'win32')('customBuildSwitchScript', () => {
   }
 
   it('leaves the new Orca to a switch that worked', () => {
+    writeFileSync(join(dir, 'switch-error'), 'an earlier failure')
     const body = '[ "$1$KEPT" = "two wordsyes" ] && [ -z "$ORCA_TERMINAL_HANDLE" ] || exit 9'
     expect(runSwitch(body)).toEqual({ reopened: false, told: '', error: null })
   })

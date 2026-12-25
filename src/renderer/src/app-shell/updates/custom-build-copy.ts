@@ -12,7 +12,10 @@ export function customBuildProblemTitle(
     case 'ready':
     case 'switch-failed':
       return t('updates.customBuild.switchFailedTitle', 'Could not switch builds')
-    default:
+    case 'failed':
+    case 'offer':
+    case 'building':
+    case undefined:
       return t('updates.customBuild.failedTitle', 'Build failed')
   }
 }

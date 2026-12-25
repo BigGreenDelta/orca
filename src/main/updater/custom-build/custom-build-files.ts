@@ -1,11 +1,14 @@
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { watchDirectoryEntries } from '../../filesystem/directory-entry-watch'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { isValidVersion } from '../releases/updater-fallback'
 
 const BUILD_STATES = ['requested', 'building', 'needs-you', 'ready', 'failed'] as const
 const MAX_MESSAGE_LENGTH = 500
+const STATUS_FILE = 'status.json'
+const SWITCH_ERROR_FILE = 'switch-error'
 
 /** What the build pipeline last reported for one official release. */
 export type CustomBuildRecord = {
@@ -31,9 +34,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function readJson(path: string): unknown {
+async function readText(path: string): Promise<string | null> {
+  return readFile(path, 'utf8').catch(() => null)
+}
+
+function parseJson(text: string | null): unknown {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'))
+    return text === null ? null : JSON.parse(text)
   } catch {
     return null
   }
@@ -75,45 +82,40 @@ export function parseCustomBuildRecord(
   }
 }
 
-/** The folder Orca shares with the build pipeline; small files, so synchronous reads keep each decision atomic. */
+/** The folder Orca shares with the build pipeline. */
 export function createCustomBuildFiles(dir: string) {
-  const statusPath = join(dir, 'status.json')
-  const switchErrorPath = join(dir, 'switch-error')
+  const configPath = join(dir, 'config.json')
+  const statusPath = join(dir, STATUS_FILE)
+  const switchErrorPath = join(dir, SWITCH_ERROR_FILE)
+  const write = (path: string, text: string): Promise<void> =>
+    writeFileDurable(durableWriteTempPath(path), path, text, 0o600)
   return {
     dir,
-    configPath: join(dir, 'config.json'),
-    readAutomationId(): string | null {
-      const config = readJson(join(dir, 'config.json'))
+    configPath,
+    async readAutomationId(): Promise<string | null> {
+      const config = parseJson(await readText(configPath))
       return (isRecord(config) && shortText(config.automationId)) || null
     },
-    readRecord(): CustomBuildRecord | null {
-      try {
-        return parseCustomBuildRecord(readJson(statusPath), statSync(statusPath).mtimeMs)
-      } catch {
-        return null
+    async read(): Promise<{ record: CustomBuildRecord | null; switchError: string | null }> {
+      const [status, info, switchError] = await Promise.all([
+        readText(statusPath),
+        stat(statusPath).catch(() => null),
+        readText(switchErrorPath)
+      ])
+      return {
+        record: info && parseCustomBuildRecord(parseJson(status), info.mtimeMs),
+        switchError: shortText(switchError) ?? null
       }
     },
-    writeRequest(version: string): void {
-      mkdirSync(dir, { recursive: true, mode: 0o700 })
-      writeFileAtomically(statusPath, `${JSON.stringify({ version, state: 'requested' })}\n`, {
-        mode: 0o600
-      })
-    },
-    clearRequest(): void {
-      rmSync(statusPath, { force: true })
-    },
-    readSwitchError(): string | null {
-      try {
-        return shortText(readFileSync(switchErrorPath, 'utf8')) ?? null
-      } catch {
-        return null
-      }
-    },
-    writeSwitchError(message: string): void {
-      writeFileSync(switchErrorPath, `${message}\n`, { mode: 0o600 })
-    },
-    clearSwitchError(): void {
-      rmSync(switchErrorPath, { force: true })
+    writeRequest: (version: string) =>
+      write(statusPath, `${JSON.stringify({ version, state: 'requested' })}\n`),
+    clearRequest: () => rm(statusPath, { force: true }),
+    writeSwitchError: (message: string) => write(switchErrorPath, `${message}\n`),
+    clearSwitchError: () => rm(switchErrorPath, { force: true }),
+    async watch(onChange: () => void): Promise<void> {
+      await mkdir(dir, { recursive: true, mode: 0o700 })
+      // Without a watch, focusing the window and every click still read the files again.
+      watchDirectoryEntries(dir, [STATUS_FILE, SWITCH_ERROR_FILE], onChange, () => {})
     }
   }
 }

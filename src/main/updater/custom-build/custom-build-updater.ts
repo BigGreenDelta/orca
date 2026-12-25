@@ -26,15 +26,18 @@ import {
 } from '../lifecycle/updater-state'
 import { compareVersions } from '../releases/updater-fallback'
 import { fetchLatestStableReleaseTag } from '../releases/updater-latest-stable-release'
-import { createCustomBuildFiles, type CustomBuildFiles } from './custom-build-files'
+import {
+  createCustomBuildFiles,
+  type CustomBuildFiles,
+  type CustomBuildRecord
+} from './custom-build-files'
 import {
   customBuildUpdateStatus,
   requestableVersion,
+  stallsAt,
   type CustomBuildSnapshot
 } from './custom-build-status'
 import { customBuildSwitchScript } from './custom-build-switch'
-
-const STATUS_POLL_MS = 3_000
 
 /**
  * The updater of a custom build. It only reads the newest official version number; "download" asks
@@ -47,18 +50,27 @@ export class CustomBuildUpdater extends UpdaterSetup {
   private startFailure: UpdaterCodedMessage | null = null
   private releaseCheckRunning = false
   private releaseCheckUserInitiated = false
-  private statusPoll: ReturnType<typeof setInterval> | null = null
+  private record: CustomBuildRecord | null = null
+  private switchError: string | null = null
+  private reading: Promise<void> = Promise.resolve()
+  private stallTimer: ReturnType<typeof setTimeout> | null = null
+  private watching = false
+  private requestRunning = false
   /** Withdraws a requested switch; set from the click until the quit is cancelled. */
   private pendingSwitch: (() => void) | null = null
 
   override setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
     this.runAutomation = opts?.runCustomBuildAutomation ?? this.runAutomation
-    this.publishBuildStatus()
     super.setupAutoUpdater(mainWindow, opts)
-    if (!this.statusPoll) {
-      this.statusPoll = setInterval(() => this.publishBuildStatus(), STATUS_POLL_MS)
-      this.statusPoll.unref?.()
+    void this.refresh()
+    if (this.watching) {
+      return
     }
+    this.watching = true
+    app.on('browser-window-focus', () => void this.refresh())
+    void this.files()
+      .watch(() => void this.refresh())
+      .catch((error: unknown) => console.warn('[updater] cannot watch the build status:', error))
   }
 
   override checkForUpdatesFromMenu(): void {
@@ -70,12 +82,13 @@ export class CustomBuildUpdater extends UpdaterSetup {
   }
 
   override downloadUpdate(): void {
-    const version = requestableVersion(this.snapshot())
-    if (!version || this.pendingSwitch) {
-      this.publishBuildStatus()
+    if (this.requestRunning || this.pendingSwitch) {
       return
     }
-    void this.requestBuild(version)
+    this.requestRunning = true
+    void this.requestBuild().finally(() => {
+      this.requestRunning = false
+    })
   }
 
   override getInstallReadiness(expectedVersion?: string): InstallReadiness {
@@ -96,14 +109,12 @@ export class CustomBuildUpdater extends UpdaterSetup {
     if (this.pendingSwitch) {
       return { accepted: true, deferred: true }
     }
-    const { record } = this.snapshot()
-    if (!this.getInstallReadiness().ok || !record?.switchCommand) {
+    if (!this.getInstallReadiness().ok || !this.record?.switchCommand) {
       return { accepted: false, reason: 'version-mismatch' }
     }
-    this.files().clearSwitchError()
     const script = customBuildSwitchScript({
       dir: this.files().dir,
-      switchCommand: record.switchCommand,
+      switchCommand: this.record.switchCommand,
       reopenCommand: [process.env.APPIMAGE || process.execPath, ...process.argv.slice(1)],
       env: process.env
     })
@@ -137,7 +148,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
         args: ['-c', script, 'orca-build-switch']
       })
     } catch (error) {
-      this.files().writeSwitchError(errorMessage(error))
+      void this.files().writeSwitchError(errorMessage(error)).catch(console.error)
       relaunchAppIfPossible('custom-build-switch')
     }
   }
@@ -148,13 +159,12 @@ export class CustomBuildUpdater extends UpdaterSetup {
   }
 
   private snapshot(): CustomBuildSnapshot {
-    const files = this.files()
     return {
       currentVersion: app.getVersion(),
       officialVersion: this.officialVersion,
-      record: files.readRecord(),
+      record: this.record,
       startFailure: this.startFailure,
-      switchError: files.readSwitchError(),
+      switchError: this.switchError,
       now: Date.now()
     }
   }
@@ -168,6 +178,28 @@ export class CustomBuildUpdater extends UpdaterSetup {
     )
   }
 
+  /** Reads run one after another, so an older answer never replaces a newer one. */
+  private refresh(): Promise<void> {
+    this.reading = this.reading.then(async () => {
+      const { record, switchError } = await this.files().read()
+      this.record = record
+      this.switchError = switchError
+      this.watchForStall()
+      this.publishBuildStatus()
+    })
+    return this.reading
+  }
+
+  private watchForStall(): void {
+    clearTimeout(this.stallTimer ?? undefined)
+    const deadline = stallsAt(this.record)
+    if (deadline !== null && deadline > Date.now()) {
+      // Rereading arms the timer again, should it fire a moment early.
+      this.stallTimer = setTimeout(() => void this.refresh(), Math.ceil(deadline - Date.now()))
+      this.stallTimer.unref?.()
+    }
+  }
+
   /** Shows what the files say; returns false when they offer nothing. */
   private publishBuildStatus(): boolean {
     const status = customBuildUpdateStatus(this.snapshot())
@@ -179,28 +211,35 @@ export class CustomBuildUpdater extends UpdaterSetup {
     return status !== null
   }
 
-  private async requestBuild(version: string): Promise<void> {
+  private async requestBuild(): Promise<void> {
+    await this.refresh()
+    const version = requestableVersion(this.snapshot())
+    if (!version) {
+      return
+    }
     const files = this.files()
     this.startFailure = null
     this.officialVersion = version
-    const automationId = files.readAutomationId()
-    if (!automationId || !this.runAutomation) {
-      files.clearRequest()
-      this.failRequest(updaterCodedMessage('customBuildNotConfigured', { path: files.configPath }))
-      return
-    }
     try {
-      files.clearSwitchError()
-      files.writeRequest(version)
+      const automationId = await files.readAutomationId()
+      if (!automationId || !this.runAutomation) {
+        await files.clearRequest()
+        this.failRequest(
+          updaterCodedMessage('customBuildNotConfigured', { path: files.configPath })
+        )
+        return
+      }
+      await files.clearSwitchError()
+      await files.writeRequest(version)
       // An offer hidden earlier must not hide the build the user asked for.
       this.sendToMainWindow('updater:clearDismissal')
-      this.publishBuildStatus()
+      await this.refresh()
       const run = await this.runAutomation(automationId)
       if (run.status === 'dispatch_failed' || run.status.startsWith('skipped_')) {
         throw new Error(run.error ?? run.status)
       }
     } catch (error) {
-      files.clearRequest()
+      await files.clearRequest().catch(console.error)
       this.failRequest(
         updaterCodedMessage('customBuildStartFailed', { reason: errorMessage(error) })
       )
@@ -209,7 +248,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
 
   private failRequest(failure: UpdaterCodedMessage): void {
     this.startFailure = failure
-    this.publishBuildStatus()
+    void this.refresh()
   }
 
   private checkOfficialRelease(userInitiated: boolean): boolean {
@@ -244,6 +283,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
       this.officialVersion = compareVersions(version, app.getVersion()) > 0 ? version : null
       this.recordCompletedUpdateCheck()
     }
+    await this.refresh()
     this.scheduleAutomaticUpdateCheck(
       tag ? AUTO_UPDATE_CHECK_INTERVAL_MS : AUTO_UPDATE_RETRY_INTERVAL_MS
     )
