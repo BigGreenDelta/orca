@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import {
   beginMacUpdateDownload,
   deferMacQuitUntilInstallerReady,
@@ -7,6 +6,7 @@ import {
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
+import { canSelfUpdate } from '../self-update-support'
 import type {
   QuitAndInstallAdmission,
   UpdateStatus
@@ -179,7 +179,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
 
   private canDownloadAutomatically(version: string): boolean {
     return (
-      app.isPackaged &&
+      canSelfUpdate() &&
       this.isAutomaticDownloadAndInstallEnabled() &&
       this.implicitInstallOnQuit &&
       this.automaticDownloadOfferVersion === version &&
@@ -190,6 +190,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
 
   protected downloadUpdate(automatic = false): void {
     if (
+      !canSelfUpdate() ||
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
       this.pendingQuitAndInstallTimer ||

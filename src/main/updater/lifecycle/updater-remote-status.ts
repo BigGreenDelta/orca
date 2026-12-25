@@ -16,6 +16,7 @@ import {
   type LinuxPackageType
 } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
+import { canSelfUpdate } from '../self-update-support'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
@@ -24,10 +25,11 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   /** The package marker, or null when this process can't install updates itself
-   * (distro package, unknown marker, or an unsupervised serve). */
+   * (distro package, unknown marker, updates built out, or an unsupervised serve). */
   protected selfInstallablePackageType(): LinuxPackageType | null {
     const linuxPackageType = getLinuxPackageType()
-    return this.updateInstallMode === 'unsupported-headless-serve' ||
+    return !canSelfUpdate() ||
+      this.updateInstallMode === 'unsupported-headless-serve' ||
       linuxPackageType === 'deb' ||
       linuxPackageType === 'rpm' ||
       linuxPackageType === 'unusable'

@@ -16,6 +16,7 @@ import {
 import { listReleaseBuilds, resolveTargetBuild } from './updater-release-builds'
 import { ReleaseBuildListCache, type ReleaseBuildListOptions } from './updater-release-build-cache'
 import { UpdaterMenuChecks } from '../lifecycle/updater-menu-checks'
+import { canSelfUpdate } from '../self-update-support'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
@@ -99,7 +100,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
 
   /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
   protected async checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
-    if (!app.isPackaged) {
+    if (!canSelfUpdate()) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

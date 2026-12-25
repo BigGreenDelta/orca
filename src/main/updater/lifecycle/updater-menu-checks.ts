@@ -7,6 +7,7 @@ import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-relea
 import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
 import { holdForDaemonProtocol } from '../releases/updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
+import { canSelfUpdate } from '../self-update-support'
 import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
@@ -24,7 +25,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    if (!canSelfUpdate()) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

@@ -233,6 +233,8 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      // Custom builds set this so an official release can never replace them.
+      ORCA_SELF_UPDATE_DISABLED: JSON.stringify(process.env.ORCA_SELF_UPDATE_DISABLED === '1'),
       ...DARK_BUILD_DEFINES
     },
     resolve: {
