@@ -30,8 +30,7 @@ export function loginShellProbe(shell: string): ShellProbe | null {
       // pwsh rejects -ilc.
       return { args: posixPwshCommandArgs(POSIX_POWERSHELL_ENVIRONMENT_DUMP), output: 'powershell' }
     }
-    const command =
-      `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
+    const command = `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; printf '\\0${END_MARKER}\\0'`
     return { args: ['-ilc', command], output: 'posix' }
   }
   if (resolveWindowsShellStartupFamily(shell) === 'posix') {

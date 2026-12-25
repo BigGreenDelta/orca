@@ -1,10 +1,13 @@
 import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { applyAgentSessionStatusEvent } from '../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { usageLimitStops } from '../../shared/bots/bot-usage-limit-stop'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as LOOK
+  HOST_TEST_SESSION as LOOK,
+  HOST_TEST_THREAD as THREAD
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -112,7 +115,7 @@ it('a later successful automation retires only unattended usage-limited chats', 
   onTestFinished(() => setStructuredAgentSessionHost(null))
   const bot = makeBot()
   const sessions = runtimeBotAutomationSessions(asRuntime({ bots: { list: () => [bot] } }))
-  const run = { automationId: 'scheduled', bot }
+  const run = { automationId: 'scheduled', bot, rerun: false }
   for (const id of [BG_TASK_CHAT, NO_TASK_CHAT]) {
     expect(await attachChat(host, id, `thread-${id}`)).toMatchObject({ ok: true })
   }
@@ -133,4 +136,59 @@ it('a later successful automation retires only unattended usage-limited chats', 
   await sessions.release(NO_TASK_CHAT, { ...run, scheduledFor: RESET + 1, succeeded: true })
   expect(store.isSessionInBackground(BG_TASK_CHAT)).toBe(false)
   expect(store.isSessionInBackground(TASK_CHAT)).toBe(true)
+})
+
+it.each([true, false])(
+  "keeps a limited look that holds its owner's queued message (loaded: %s)",
+  async (loaded) => {
+    rig = await createQueuedMessageTestRig()
+    const { host, store } = rig
+    await host.setSessionTabVisibility(LOOK, false, undefined, { background: true })
+    const work = await rig.workingSend()
+    const queued = await rig.send('also check the release', 'queue-if-active').result
+    expect(queued).toMatchObject({ ok: true, value: { queued: { state: 'waiting' } } })
+    const { journal } = await host.conversation(LOOK)
+    await appendUsageLimitedTurn(journal, {
+      fence: store.getRecord(LOOK)!.lease.runtimeFence,
+      resetsAt: RESET,
+      userItemId: agentJournalSubmissionKey(work)
+    })
+    await rig.settleAccepted(work, 'limited')
+    await eventually(() => expect(host.publishedWork(LOOK)?.working).toBe(false))
+    expect(await rig.drafts()).toMatchObject([{ state: 'waiting' }])
+    if (!loaded) {
+      await host.close(LOOK, 'evict')
+    }
+
+    await closeSupersededLook(host, LOOK)
+
+    expect(isUsageLimitChatOpen(store, LOOK)).toBe(true)
+    expect(host.hasSession(LOOK)).toBe(loaded)
+  }
+)
+
+it('keeps a limited look whose question is not published yet', async () => {
+  rig = await createQueuedMessageTestRig()
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(LOOK)?.child?.phase).toBe('ready')
+  )
+  await host.setSessionTabVisibility(LOOK, false, undefined, { background: true })
+  const { journal } = await host.conversation(LOOK)
+  const fence = store.getRecord(LOOK)!.lease.runtimeFence
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'asking', ordinal: 0 },
+    {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [{ id: 'main', label: 'main' }],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    },
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+
+  await closeSupersededLook(host, LOOK)
+
+  expect(isUsageLimitChatOpen(store, LOOK)).toBe(true)
 })

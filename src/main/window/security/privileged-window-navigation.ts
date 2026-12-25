@@ -1,6 +1,11 @@
 import { shell, type WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
 import { mainProcessState } from '../../startup/main-process-state'
+import {
+  adoptFloatingDragRow,
+  floatingDragRowOpenResponse,
+  floatingDragRowSupported
+} from '../ownership/floating-drag-row-window'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
 import { confirmAppSchemeHandoff } from './app-scheme-handoff'
 
@@ -62,10 +67,21 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     void shell.openExternal(target.url).catch(logFailedHandoff)
   }
 
-  contents.setWindowOpenHandler(({ url }) => {
-    handoff(url)
+  contents.setWindowOpenHandler((details) => {
+    const floatingRow = floatingDragRowOpenResponse(contents, details)
+    if (floatingRow) {
+      return floatingRow
+    }
+    handoff(details.url)
     return { action: 'deny' }
   })
+
+  if (floatingDragRowSupported()) {
+    // Every other open is denied above, so any created window is the floating row.
+    contents.on('did-create-window', (window, { frameName }) =>
+      adoptFloatingDragRow(contents, window, frameName)
+    )
+  }
 
   contents.on('will-navigate', (event, url) => {
     // Allow own-document reloads or lazy-chunk recovery silently fails without an unload-prevented signal.

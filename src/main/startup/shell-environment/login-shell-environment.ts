@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import {
   windowsDiscovery,
   pendingShellConfiguration,
@@ -31,6 +32,8 @@ const SPAWN_TIMEOUT_MS = 5000
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
   env: NodeJS.ProcessEnv
+  /** On a cached read that came before any result: the first capture, still running. */
+  firstRun?: Promise<LoginShellEnvironmentCapture>
 }
 
 type CachedEnvironment = {
@@ -72,8 +75,8 @@ function cachedEnvironment(key: string): CachedEnvironment {
   return entry
 }
 
-function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined))
+function processEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
 }
 
 async function spawnShellAndReadEnvironment(
@@ -249,7 +252,7 @@ export function captureLoginShellEnvironment(
   }
   const { running, last } = entry
   if (options.cachedOnly) {
-    return Promise.resolve(last ?? fellBack)
+    return Promise.resolve(last ?? { ...fellBack, firstRun: running?.capture })
   }
   if (options.startedAfter !== undefined) {
     if (running && running.startedAt >= options.startedAfter) {

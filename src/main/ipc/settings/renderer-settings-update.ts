@@ -23,12 +23,16 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginExternalHostGrants
   delete sanitizedArgs.appSchemeHandoffGrants
   // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
+  delete sanitizedArgs.agentHookAdmission
+  delete sanitizedArgs.settingsFileState
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
   delete sanitizedArgs.worktreeCardStyleInSettings
   delete sanitizedArgs.workspaceBoardAvailable
+  delete sanitizedArgs.skillsPageAvailable
   delete sanitizedArgs.orcaChatHistoryNoticeEligible
   delete sanitizedArgs.agentCliAutoUpdatePromptSeen
+  delete sanitizedArgs.agentCliAutoUpdateDefault
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (
@@ -36,6 +40,12 @@ export function sanitizeRendererSettingsUpdate(
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
+  }
+  if (
+    'nativeChatLinkBareGitHubReferences' in sanitizedArgs &&
+    typeof sanitizedArgs.nativeChatLinkBareGitHubReferences !== 'boolean'
+  ) {
+    delete sanitizedArgs.nativeChatLinkBareGitHubReferences
   }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {

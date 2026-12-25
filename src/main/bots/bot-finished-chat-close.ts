@@ -256,6 +256,7 @@ export async function closeIdleFinishedChat(
     )
   }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
+    evictedBy: 'bot-chat-finished',
     runtime,
     admitClose: (work) => work.state === 'idle' && recheck(),
     keepPersonInputAfter: why === 'task' || !backgroundRun ? Number.NEGATIVE_INFINITY : undefined
