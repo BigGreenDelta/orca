@@ -36280,14 +36280,6 @@
       "cancel": "Cancel"
     }
   },
-  "links": {
-    "appSchemeHandoff": {
-      "open": "Open",
-      "cancel": "Cancel",
-      "message": "Open this {{scheme}} link outside Orca?",
-      "alwaysOpen": "Always open {{scheme}} links without asking"
-    }
-  },
   "orcaProfiles": {
     "reopenNotice": {
       "okButton": "OK",
@@ -36545,7 +36537,13 @@
     "gotIt": "Got it"
   },
   "links": {
-    "openRequestFailed": "Orca couldn't open that. Try again."
+    "openRequestFailed": "Orca couldn't open that. Try again.",
+    "appSchemeHandoff": {
+      "open": "Open",
+      "cancel": "Cancel",
+      "message": "Open this {{scheme}} link outside Orca?",
+      "alwaysOpen": "Always open {{scheme}} links without asking"
+    }
   },
   "repoClone": {
     "guidance": {
