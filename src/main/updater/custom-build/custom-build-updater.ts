@@ -43,6 +43,7 @@ import { customBuildSwitchScript } from './custom-build-switch'
  * The updater of a custom build. It only reads the newest official version number; "download" asks
  * the configured automation for a build, and "install" switches to the build that made.
  */
+// class-chain-ok: replaces the official updater in custom builds
 export class CustomBuildUpdater extends UpdaterSetup {
   private filesInUse: CustomBuildFiles | null = null
   private runAutomation: UpdaterSetupOptions['runCustomBuildAutomation']
@@ -180,13 +181,16 @@ export class CustomBuildUpdater extends UpdaterSetup {
 
   /** Reads run one after another, so an older answer never replaces a newer one. */
   private refresh(): Promise<void> {
-    this.reading = this.reading.then(async () => {
-      const { record, switchError } = await this.files().read()
-      this.record = record
-      this.switchError = switchError
-      this.watchForStall()
-      this.publishBuildStatus()
-    })
+    this.reading = this.reading
+      .then(async () => {
+        const { record, switchError } = await this.files().read()
+        this.record = record
+        this.switchError = switchError
+        this.watchForStall()
+        this.publishBuildStatus()
+      })
+      // One failed read must not stop the later ones.
+      .catch((error: unknown) => console.error('[updater] cannot read the build status:', error))
     return this.reading
   }
 

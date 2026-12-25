@@ -259,6 +259,67 @@ describe('CustomBuildUpdater', () => {
     })
     expect(updater.quitAndInstall('manual').accepted).toBe(true)
   })
+
+  it('requests nothing after a failed switch while no newer release is out', async () => {
+    pipelineWrites(READY)
+    writeFileSync(join(dir, 'switch-error'), 'Backup did not verify\n')
+    const updater = await offered()
+    updater.downloadUpdate()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(runAutomation).not.toHaveBeenCalled()
+    expect(updater.getUpdateStatus()).toMatchObject({ customBuild: { phase: 'switch-failed' } })
+  })
+
+  it('offers and builds a newer release after a failed switch', async () => {
+    officialTag = 'v1.2.0'
+    pipelineWrites(READY)
+    writeFileSync(join(dir, 'switch-error'), 'Built AppImage is missing\n')
+    const updater = await offered()
+
+    expect(updater.getUpdateStatus()).toMatchObject({
+      state: 'available',
+      version: '1.2.0',
+      customBuild: { phase: 'offer' }
+    })
+    expect(updater.quitAndInstall('manual').accepted).toBe(false)
+    updater.downloadUpdate()
+    await becomes(updater, { version: '1.2.0', customBuild: { phase: 'building' } })
+    await vi.waitFor(() => expect(runAutomation).toHaveBeenCalledExactlyOnceWith('automation-1'))
+    expect(JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8'))).toEqual({
+      version: '1.2.0',
+      state: 'requested'
+    })
+  })
+
+  it('does not carry an old switch error over to the new build', async () => {
+    officialTag = 'v1.2.0'
+    pipelineWrites(READY)
+    writeFileSync(join(dir, 'switch-error'), 'Built AppImage is missing\n')
+    const updater = await offered()
+    updater.downloadUpdate()
+    await vi.waitFor(() => expect(runAutomation).toHaveBeenCalledTimes(1))
+    expect(existsSync(join(dir, 'switch-error'))).toBe(false)
+
+    pipelineWrites({ ...READY, version: '1.2.0' })
+    state.fileChanged()
+    await becomes(updater, { state: 'downloaded', version: '1.2.0' })
+    expect(updater.quitAndInstall('manual')).toEqual({ accepted: true })
+  })
+
+  it('keeps following the build after one refresh failed', async () => {
+    const updater = await offered()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(state.app, 'getVersion').mockImplementationOnce(() => {
+      throw new Error('read failed')
+    })
+    state.fileChanged()
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(1))
+
+    pipelineWrites({ version: '1.1.0', state: 'building' })
+    state.fileChanged()
+    await becomes(updater, { customBuild: { phase: 'building' } })
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('customBuildSwitchScript', () => {

@@ -45,12 +45,24 @@ function newestVersion(left: string | null, right: string | null): string | null
   return left && right ? (compareVersions(left, right) >= 0 ? left : right) : (left ?? right)
 }
 
+/** A failed build or switch gives way to a newer official release. */
+function isSupersededFailure(
+  record: CustomBuildRecord,
+  { officialVersion, switchError }: CustomBuildSnapshot
+): boolean {
+  return (
+    (record.state === 'failed' || (record.state === 'ready' && switchError !== null)) &&
+    officialVersion !== null &&
+    compareVersions(officialVersion, record.version) > 0
+  )
+}
+
 /** The release a click would request now; null while one is under way, ready, or not needed. */
 export function requestableVersion(snapshot: CustomBuildSnapshot): string | null {
   const record = pendingCustomBuild(snapshot)
   const active =
     record &&
-    (record.state === 'ready' ||
+    ((record.state === 'ready' && !isSupersededFailure(record, snapshot)) ||
       ((record.state === 'requested' || record.state === 'building') &&
         !isStalled(record, snapshot.now)))
   return active ? null : newestVersion(snapshot.officialVersion, record?.version ?? null)
@@ -76,12 +88,10 @@ export function customBuildUpdateStatus(snapshot: CustomBuildSnapshot): UpdateSt
   if (!target) {
     return null
   }
-  // A newer release replaces the failure of an older one with a fresh offer.
-  const supersededFailure = record?.state === 'failed' && target !== record.version
   if (!record && startFailure) {
     return requestFailed('failed', target, startFailure)
   }
-  if (!record || supersededFailure) {
+  if (!record || isSupersededFailure(record, snapshot)) {
     return {
       state: 'available',
       version: target,
