@@ -101,11 +101,15 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
         : t('sidebarPill.prep', 'Preparing…')
   } else if (appKind === 'fail') {
     phase = 'failed'
-    label = s.customBuild
-      ? customBuildProblemTitle(s.customBuild.phase, t)
-      : t('sidebarPill.orcaFail', 'Orca failed')
-    // The person must read what the build asks before starting it over.
-    ak = s.customBuild?.phase === 'needs-you' ? null : 'retry'
+    if (s.state === 'error' && s.messageCode === 'teamUpdatePolicy') {
+      label = t('settings.about.status.installBlocked', 'Install blocked')
+    } else {
+      label = s.customBuild
+        ? customBuildProblemTitle(s.customBuild.phase, t)
+        : t('sidebarPill.orcaFail', 'Orca failed')
+      // The person must read what the build asks before starting it over.
+      ak = s.customBuild?.phase === 'needs-you' ? null : 'retry'
+    }
   } else {
     phase = 'offer'
     if (appKind === 'ready' || appKind === 'ready-man') {

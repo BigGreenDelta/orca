@@ -1,3 +1,4 @@
+import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
 import process from 'node:process'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -49,7 +50,7 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
   activePrestageHandler = handler
 }
 
-/** Called from electron-updater's `update-downloaded` hook so the next boot starts on Bun AOT. */
+/** Called when an app update starts downloading and again once downloaded, so the next boot starts on Bun AOT. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
   await Promise.all([activePrestageHandler?.(nextVersion), prestageDaemonJitRuntime(nextVersion)])
 }
@@ -106,6 +107,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     if (
       disposed ||
       breaker.isTripped() ||
+      isCustomBuild() ||
       options.bundled ||
       selfHealAttempted ||
       selfHealTimer !== null ||
@@ -149,6 +151,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     const target = resolveBunAotTarget()
     if (
       disposed ||
+      isCustomBuild() ||
       options.bundled ||
       !nextVersion ||
       !isValidAppVersion(nextVersion) ||

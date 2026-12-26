@@ -78,8 +78,8 @@ export class CustomBuildUpdater extends UpdaterSetup {
     this.checkOfficialRelease(true)
   }
 
-  protected override runBackgroundUpdateCheck(): boolean {
-    return this.areBackgroundUpdateChecksEnabled() && this.checkOfficialRelease(false)
+  protected override customCheck(): () => boolean {
+    return () => this.checkOfficialRelease(false)
   }
 
   override downloadUpdate(): void {
@@ -139,7 +139,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
   private cancelSwitch(): void {
     this.pendingSwitch?.()
     this.pendingSwitch = null
-    this.sendToMainWindow('updater:quitAndInstallAborted')
+    this.updater.status.notifyWindow('updater:quitAndInstallAborted')
   }
 
   private startSwitch(script: string): void {
@@ -208,9 +208,9 @@ export class CustomBuildUpdater extends UpdaterSetup {
   private publishBuildStatus(): boolean {
     const status = customBuildUpdateStatus(this.snapshot())
     if (status && !(this.releaseCheckRunning && this.releaseCheckUserInitiated)) {
-      this.sendStatus(status)
-    } else if (!status && this.currentStatus.customBuild) {
-      this.sendStatus({ state: 'not-available' })
+      this.updater.status.send(status)
+    } else if (!status && this.updater.status.current.customBuild) {
+      this.updater.status.send({ state: 'not-available' })
     }
     return status !== null
   }
@@ -236,7 +236,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
       await files.clearSwitchError()
       await files.writeRequest(version)
       // An offer hidden earlier must not hide the build the user asked for.
-      this.sendToMainWindow('updater:clearDismissal')
+      this.updater.status.notifyWindow('updater:clearDismissal')
       await this.refresh()
       const run = await this.runAutomation(automationId)
       if (run.status === 'dispatch_failed' || run.status.startsWith('skipped_')) {
@@ -261,7 +261,7 @@ export class CustomBuildUpdater extends UpdaterSetup {
     }
     if (userInitiated) {
       this.releaseCheckUserInitiated = true
-      this.sendStatus({ state: 'checking', userInitiated: true })
+      this.updater.status.send({ state: 'checking', userInitiated: true })
     }
     if (!this.releaseCheckRunning) {
       this.releaseCheckRunning = true
@@ -285,16 +285,16 @@ export class CustomBuildUpdater extends UpdaterSetup {
         this.startFailure = null
       }
       this.officialVersion = compareVersions(version, app.getVersion()) > 0 ? version : null
-      this.recordCompletedUpdateCheck()
+      this.updater.schedule.recordCompletedCheck()
     }
     await this.refresh()
-    this.scheduleAutomaticUpdateCheck(
+    this.updater.schedule.scheduleIn(
       tag ? AUTO_UPDATE_CHECK_INTERVAL_MS : AUTO_UPDATE_RETRY_INTERVAL_MS
     )
     if (this.publishBuildStatus() || (!tag && !userInitiated)) {
       return
     }
-    this.sendStatus(
+    this.updater.status.send(
       tag
         ? { state: 'not-available', userInitiated }
         : { state: 'error', ...updaterCodedMessage('updateServerUnreachable'), userInitiated }

@@ -99,6 +99,7 @@ async function becomes(updater: CustomBuildUpdater, status: object): Promise<voi
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubGlobal('ORCA_SELF_UPDATE_DISABLED', true)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
   state.userData = mkdtempSync(join(tmpdir(), 'custom-build-'))
   state.app.getPath = () => state.userData
@@ -117,6 +118,7 @@ afterEach(() => {
   state.autoUpdater.removeAllListeners()
   vi.clearAllMocks()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   rmSync(state.userData, { recursive: true, force: true })
 })

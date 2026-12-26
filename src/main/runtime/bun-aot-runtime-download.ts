@@ -1,3 +1,4 @@
+import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
 import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
@@ -126,6 +127,9 @@ export async function resolveAvailableBunAotBinary(options: {
   const bundledPath = bunAotRuntimeBundledPath(options.resourcesPath, platform)
   if (bundledPath && (await isUsableBunAotBinary(bundledPath, platform))) {
     return { path: bundledPath, bundled: true }
+  }
+  if (isCustomBuild()) {
+    return null
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion, platform)
   return (await isUsableBunAotBinary(installPath, platform))

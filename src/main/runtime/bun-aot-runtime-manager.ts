@@ -1,3 +1,4 @@
+import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
 import { rm } from 'node:fs/promises'
 import {
   getInstalledBunAotRuntimePath,
@@ -188,6 +189,9 @@ export class BunAotRuntimeManager {
     clearCircuitBreaker?: boolean
     source?: 'manual' | 'auto'
   }): Promise<BunAotRuntimeStatus> {
+    if (isCustomBuild()) {
+      return this.getStatus()
+    }
     const target = resolveBunAotTarget()
     if (!target) {
       return this.publish({ state: 'unsupported', error: 'Unsupported platform or architecture.' })

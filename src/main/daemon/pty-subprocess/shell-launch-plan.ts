@@ -103,6 +103,7 @@ export async function createPtyShellLaunchPlan(
       defaultCwd: resolveSafePtyDefaultCwd(),
       wslContext: resolvedWslContext,
       startupCommand: opts.command,
+      launchAgent: opts.launchAgent,
       resolveOptions: { env }
     })
     const primaryAttempt = windowsFallbackAttempts[0]

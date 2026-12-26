@@ -1,6 +1,7 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
@@ -43,8 +44,8 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
 
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
-  // The published file is built from official sources, not from this build's.
-  if (isCustomBuild()) {
+  // A temporary override must not delete downloads that the next launch can use.
+  if (isCustomBuild() || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return
   }
   const environment = getAppEnvironment()
@@ -52,8 +53,8 @@ export function startDaemonJitDelivery(): void {
   const appVersion = environment.getVersion()
   const current = normalizeTagToVersion(appVersion)
   const helper = daemonJitHelper()
-  // Windows releases do not publish the file.
-  if (process.platform === 'win32' || !helper || !resolveBunAotTarget()) {
+  // Elsewhere the daemon runs on the bundled `orca-runtime`.
+  if (process.platform !== 'darwin' || !helper || !resolveBunAotTarget()) {
     return
   }
   const stop = new AbortController()
@@ -63,10 +64,9 @@ export function startDaemonJitDelivery(): void {
   let nextVersion: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const isUsable = (): boolean => process.platform !== 'darwin' || isMacDaemonJitUsable()
   /** A failure of the running version says nothing about the next one. */
   const isWanted = (version: string): boolean =>
-    isUsable() &&
+    isMacDaemonJitUsable() &&
     (version === current
       ? daemonJitSelection() === 'on'
       : version === nextVersion && daemonJitSelection() !== 'off')
@@ -143,8 +143,13 @@ export function startDaemonJitDelivery(): void {
     }
     const next = install(version)
       .then(async () => {
-        if (version === current && isWanted(version)) {
-          setInstalledDaemonJitPath(await findReadyDaemonJitRuntime(userDataPath, version))
+        if (version !== current || !isWanted(version)) {
+          return
+        }
+        const path = await findReadyDaemonJitRuntime(userDataPath, version)
+        // A check cut short by quitting must not replace what the next start selected.
+        if (!stop.signal.aborted) {
+          setInstalledDaemonJitPath(path)
         }
       })
       .catch(() => {})
@@ -163,7 +168,7 @@ export function startDaemonJitDelivery(): void {
     if (isWanted(current)) {
       await installOnce(current)
     }
-    // The switch may have selected this install only after the offer.
+    // The switch may have selected this install only after the update began downloading.
     if (nextVersion && isWanted(nextVersion)) {
       await installOnce(nextVersion)
     }
