@@ -26,19 +26,15 @@ import {
 import {
   bindBunAotCircuitBreakerObservers,
   BunAotCircuitBreaker,
-  clearBunAotCircuitBreakerObservers,
-  FALLBACK_CIRCUIT_BREAKER_THRESHOLD
+  clearBunAotCircuitBreakerObservers
 } from './bun-aot-circuit-breaker'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import { daemonJitSelection } from './bun-aot-staged-rollout'
 import { prestageDaemonJitRuntime } from './daemon-jit-delivery'
 import { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes } from './bun-aot-runtime-prune'
 
-export {
-  FALLBACK_CIRCUIT_BREAKER_THRESHOLD,
-  findLiveDaemonPinnedBunAotVersions,
-  pruneBunAotRuntimes
-}
+export { FALLBACK_CIRCUIT_BREAKER_THRESHOLD } from './bun-aot-circuit-breaker'
+export { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes }
 
 const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000

@@ -22,12 +22,19 @@ export function compareVersions(left: string, right: string): number {
 export const isPrereleaseVersion = isPrereleaseAppVersion
 export const isValidVersion = isValidAppVersion
 
+function sameCustomBuild(
+  left: UpdateStatus['customBuild'],
+  right: UpdateStatus['customBuild']
+): boolean {
+  return (
+    left?.phase === right?.phase && left?.label === right?.label && left?.message === right?.message
+  )
+}
+
 export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean {
   if (
     left.source !== right.source ||
-    left.customBuild?.phase !== right.customBuild?.phase ||
-    left.customBuild?.label !== right.customBuild?.label ||
-    left.customBuild?.message !== right.customBuild?.message ||
+    !sameCustomBuild(left.customBuild, right.customBuild) ||
     left.automaticDownload !== right.automaticDownload ||
     left.installOnQuit !== right.installOnQuit ||
     left.requiredByTeam !== right.requiredByTeam ||

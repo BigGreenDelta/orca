@@ -280,7 +280,6 @@ async function reconcileLimitedBackgroundRuns(
   const rootOf = botHomeRootOf(host)
   const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
   const eligible: string[] = []
-  const stale: string[] = []
   for (const [failedId, failedAt] of tracked.entries()) {
     const superseded = rerun ? failedAt <= scheduledFor : failedAt < scheduledFor
     if (failedId === sessionId || !superseded) {
@@ -296,13 +295,10 @@ async function reconcileLimitedBackgroundRuns(
       isBotSessionThreadLinked(runtime, failedId) ||
       (root !== failedId && isBotSessionThreadLinked(runtime, root))
     ) {
-      stale.push(failedId)
+      tracked.delete(failedId)
       continue
     }
     eligible.push(failedId)
-  }
-  for (const failedId of stale) {
-    tracked.delete(failedId)
   }
   for (const failedId of eligible) {
     if (await hasPersonalSend(host, failedId)) {
