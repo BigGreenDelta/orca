@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, MessageBoxOptions, MessageBoxReturnValue, WebContents } from 'electron'
 import { BrowserWindow as BrowserWindowModule, dialog } from 'electron'
 
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { confirmAppSchemeHandoff } from './app-scheme-handoff'
 

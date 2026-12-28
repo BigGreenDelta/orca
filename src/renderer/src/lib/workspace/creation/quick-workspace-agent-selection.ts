@@ -5,7 +5,7 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -15,8 +15,8 @@ import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { AGENT_COPY_OPTION_ID } from '../../../../../shared/agent-launch/catalog/agent-copies'
-import type { AgentLaunchInputViews } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
+import { AGENT_COPY_OPTION_ID } from '#shared/agent-launch/catalog/agent-copies'
+import type { AgentLaunchInputViews } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
 export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null

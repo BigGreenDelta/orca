@@ -167,7 +167,7 @@ export async function attachPersonalBackgroundChats(
     const threadId = `thread-${sessionId}`
     expect(await attachChat(r.host, sessionId, threadId)).toMatchObject({ ok: true })
     const clientMessageId = await r.workingSend({ sessionId })
-    await r.host.settleLateDispatch({
+    await r.host.mutations.settleLateDispatch({
       sessionId,
       clientMessageId,
       providerIdentity: {
@@ -177,6 +177,6 @@ export async function attachPersonalBackgroundChats(
         ordinal: 0
       }
     })
-    await r.host.setSessionTabVisibility(sessionId, false, undefined, { background: true })
+    await r.host.tabs.setSessionTabVisibility(sessionId, false, undefined, { background: true })
   }
 }

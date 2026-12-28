@@ -56,6 +56,8 @@ const bunArgs = [
   `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
   '--define',
   '__ORCA_BUN_AOT__=true',
+  '--define',
+  `ORCA_SELF_UPDATE_DISABLED=${JSON.stringify(process.env.ORCA_SELF_UPDATE_DISABLED === '1')}`,
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
   '--outfile',

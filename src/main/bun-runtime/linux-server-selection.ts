@@ -1,4 +1,4 @@
-import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { evaluateBunAotStagedHelper } from '#shared/runtime/bun-aot-rollout-policy'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
 import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'

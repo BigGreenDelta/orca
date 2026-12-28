@@ -1,4 +1,4 @@
-import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'

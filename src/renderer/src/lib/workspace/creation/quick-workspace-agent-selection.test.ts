@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import { quickWorkspaceCopyPickerInputs } from './quick-workspace-agent-selection'
 
 // The quick composer's Runs as pick leaves the picker on the base agent, so its Arguments are the base's.

@@ -1,9 +1,6 @@
 import { Loader2, Minus } from 'lucide-react'
-import type {
-  CustomBuildUpdate,
-  UpdateStatus
-} from '../../../../../shared/updater/update-status-types'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import type { CustomBuildUpdate, UpdateStatus } from '#shared/updater/update-status-types'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { Button } from '../../ui/button'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { NativeChatCodeBlock } from './NativeChatCodeBlock'
 
 // The grammar's wasm can't load here; a marker stands in for the colored tokens.

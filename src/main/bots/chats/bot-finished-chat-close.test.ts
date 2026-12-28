@@ -560,11 +560,11 @@ describe('closeFinishedBotChat', () => {
     )
     expect(base.chats.get(TASK_CHAT)).toMatchObject({ closed: false, empty: false, origin: 'side' })
 
-    await r.host.setSessionTabVisibility(TASK_CHAT, false)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, false)
     await closeFinishedBotChatsOnStart(runtime)
     await closeQuietBotChats(runtime, clock)
     expectTabPlace(TASK_CHAT, 'closed')
-    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     expectTabPlace(TASK_CHAT, 'tab')
   })
 

@@ -28,7 +28,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
-import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {

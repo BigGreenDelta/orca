@@ -1,17 +1,14 @@
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { errorMessage } from '#shared/errors/error-message'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import type {
   InstallReadiness,
   QuitAndInstallAdmission,
   UpdateStatus
-} from '../../../shared/updater/update-status-types'
-import {
-  updaterCodedMessage,
-  type UpdaterCodedMessage
-} from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/update-status-types'
+import { updaterCodedMessage, type UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import {
   quitForRegisteredRelaunch,
   relaunchApp,

@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { isCustomBuild } from './custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 
 /** False when this copy must never replace itself: a development run, or a custom build whose
  * official releases would overwrite it (built with ORCA_SELF_UPDATE_DISABLED=1). */

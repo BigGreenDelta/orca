@@ -162,6 +162,9 @@ async function spawnShellAndReadEnvironment(
         return
       }
       output = Buffer.concat([output, chunk])
+      if (process.platform === 'win32') {
+        return
+      }
       const parsed =
         probe.output === 'powershell'
           ? parsePowerShellEnvironment(output)

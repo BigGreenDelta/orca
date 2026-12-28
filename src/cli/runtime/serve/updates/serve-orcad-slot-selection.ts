@@ -1,4 +1,5 @@
 /** Chooses what a supervised standalone server boots. A committed slot never falls through to the base tarball unproven. */
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { join } from 'node:path'
 import {
   compareAppVersions,
@@ -42,6 +43,7 @@ export type SupervisedOrcadBoot =
         | 'not-node-tarball'
         | 'standalone-bun'
         | 'no-active-slot'
+        | 'custom-build'
         | 'newer-base'
         | 'rolled-back'
     }
@@ -228,6 +230,10 @@ export async function selectSupervisedOrcadBoot(
   await reportAbandonedOrcadActivationIntent(options.userDataPath).catch(() => undefined)
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
+  }
+  // Reconcile pending writes first, but never hand a custom server to a downloaded slot.
+  if (isCustomBuild()) {
+    return { kind: 'base', reason: 'custom-build' }
   }
   const order = compareActiveToBase(base, record)
   // Only a provably newer manual tarball outranks a committed slot.

@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { CustomBuildUpdate } from '../../../../shared/updater/update-status-types'
+import type { CustomBuildUpdate } from '#shared/updater/update-status-types'
 
 /** Short name of a custom build problem, shared by the card, the pill, Settings and the status bar. */
 export function customBuildProblemTitle(

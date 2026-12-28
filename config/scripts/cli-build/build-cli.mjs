@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -16,6 +17,17 @@ import {
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG = 'config/tsconfig.build.cli.json'
+
+function finishCliBuild(outDir) {
+  relativizeSharedImports(outDir)
+  // The unbundled CommonJS CLI has no define pass. Bind the same build constant locally.
+  if (process.env.ORCA_SELF_UPDATE_DISABLED === '1') {
+    appendFileSync(
+      join(outDir, 'shared/app-lifecycle/identity/custom-build-flag.js'),
+      '\nconst ORCA_SELF_UPDATE_DISABLED = true\n'
+    )
+  }
+}
 
 export async function buildCli({
   root = ROOT,
@@ -50,7 +62,7 @@ export async function buildCli({
     if (result.code !== 0) {
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
-    relativizeSharedImports(resolve(root, outDir))
+    finishCliBuild(resolve(root, outDir))
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -79,7 +91,7 @@ export async function buildCli({
   if (result.code !== 0) {
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
-  relativizeSharedImports(resolve(root, outDir))
+  finishCliBuild(resolve(root, outDir))
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

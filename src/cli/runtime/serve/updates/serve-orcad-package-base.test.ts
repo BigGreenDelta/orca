@@ -89,6 +89,12 @@ describe.skipIf(process.platform === 'win32')(
         kind: 'active',
         slot: { version: ACTIVE }
       })
+      vi.stubGlobal('ORCA_SELF_UPDATE_DISABLED', true)
+      try {
+        await expect(same.select()).resolves.toEqual({ kind: 'base', reason: 'custom-build' })
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it("rolls an unusable first update back to the package's own build, and only to that build", async () => {

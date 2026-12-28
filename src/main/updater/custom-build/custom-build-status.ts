@@ -1,8 +1,5 @@
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import {
-  updaterCodedMessage,
-  type UpdaterCodedMessage
-} from '../../../shared/updater/updater-failure-copy'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { updaterCodedMessage, type UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { compareVersions } from '../releases/updater-fallback'
 import type { CustomBuildRecord } from './custom-build-files'
 

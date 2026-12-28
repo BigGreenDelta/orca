@@ -17,7 +17,7 @@ import type { ReleaseBuildListOptions } from './releases/updater-release-build-c
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
 import { setDesktopReportUpdateStatus } from '../orca-profiles/cloud-auth/desktop-client-report'
-import { isCustomBuild } from './custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { CustomBuildUpdater } from './custom-build/custom-build-updater'
 import { registerUpdaterService } from './updater-service-slot'
 

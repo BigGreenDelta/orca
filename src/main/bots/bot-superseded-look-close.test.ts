@@ -38,7 +38,7 @@ it('a later successful automation retires only unattended usage-limited chats', 
     expect(await attachChat(host, id, `thread-${id}`)).toMatchObject({ ok: true })
   }
   for (const id of [TASK_CHAT, BG_TASK_CHAT]) {
-    await host.setSessionTabVisibility(id, false, undefined, { background: true })
+    await host.tabs.setSessionTabVisibility(id, false, undefined, { background: true })
     const { journal } = await host.conversation(id)
     await appendUsageLimitedTurn(journal, {
       fence: store.getRecord(id)!.lease.runtimeFence,
@@ -46,11 +46,11 @@ it('a later successful automation retires only unattended usage-limited chats', 
     })
     await sessions.release(id, { ...run, scheduledFor: NOW, succeeded: false })
   }
-  await host.setSessionTabVisibility(TASK_CHAT, true)
+  await host.tabs.setSessionTabVisibility(TASK_CHAT, true)
   const reply = await rig.workingSend({ fence: store.getRecord(TASK_CHAT)!.lease.runtimeFence })
   await rig.settleAccepted(reply, 'reply')
   await eventually(() => expect(host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
-  await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+  await host.tabs.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
   await sessions.release(NO_TASK_CHAT, { ...run, scheduledFor: RESET + 1, succeeded: true })
   expect(store.isSessionInBackground(BG_TASK_CHAT)).toBe(false)
   expect(store.isSessionInBackground(TASK_CHAT)).toBe(true)

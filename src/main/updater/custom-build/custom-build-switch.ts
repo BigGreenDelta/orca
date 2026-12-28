@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 import { translateMain } from '../../i18n/main-i18n'
 

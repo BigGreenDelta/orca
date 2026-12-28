@@ -1,4 +1,4 @@
-import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '#shared/runtime/desktop-bun-aot-runtime'

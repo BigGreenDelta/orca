@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DOC_PREVIEW_SCHEME } from '../../../shared/document-preview/doc-preview-scheme'
+import { DOC_PREVIEW_SCHEME } from '#shared/document-preview/doc-preview-scheme'
 import { PRIVILEGED_CUSTOM_SCHEMES } from '../../startup/chromium-policy/privileged-custom-schemes'
 import { classifyPrivilegedExternalUrl } from './privileged-window-navigation'
 

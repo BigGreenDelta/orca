@@ -1,9 +1,6 @@
 // @protected-copy scope=file
 import { translate } from '@/i18n/i18n'
-import {
-  UPDATER_FAILURE_COPY,
-  type UpdaterFailureCode
-} from '../../../../shared/updater/updater-failure-copy'
+import { UPDATER_FAILURE_COPY, type UpdaterFailureCode } from '#shared/updater/updater-failure-copy'
 import type { UpdaterMessageParam } from './updater-message-copy'
 
 /** Updater messages that only a custom build sends. */

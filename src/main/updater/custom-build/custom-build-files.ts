@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { watchDirectoryEntries } from '../../filesystem/directory-entry-watch'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { isValidVersion } from '../releases/updater-fallback'

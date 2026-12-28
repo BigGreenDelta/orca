@@ -1,4 +1,4 @@
-import { isCustomBuild } from '../updater/custom-build/custom-build-flag'
+import { isCustomBuild } from '#shared/app-lifecycle/identity/custom-build-flag'
 import { rm } from 'node:fs/promises'
 import {
   getInstalledBunAotRuntimePath,
