@@ -297,6 +297,7 @@ function buildOrcadEntryBundle(outfile, minify) {
 export function buildOrcadCli(outfile) {
   return build({
     entryPoints: [join(root, 'src/cli/index.ts')],
+    define: { ORCA_SELF_UPDATE_DISABLED: ORCAD_PRODUCTION_DEFINES.ORCA_SELF_UPDATE_DISABLED },
     bundle: true,
     platform: 'node',
     target: ORCAD_SERVER_BUILD_TARGET,

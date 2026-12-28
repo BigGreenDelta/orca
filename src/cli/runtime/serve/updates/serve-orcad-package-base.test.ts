@@ -1,6 +1,9 @@
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { formatServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
@@ -10,6 +13,61 @@ import { ACTIVE, createProfile, HOST, NODE_SHA } from './testing/supervised-orca
 const PACKAGE_BUILD = '0.1.0+222222222222'
 
 afterEach(() => vi.unstubAllEnvs())
+
+it.skipIf(process.platform !== 'linux')(
+  'keeps a custom server CLI on its bundled server with an equally recent active slot',
+  async () => {
+    const { appRoot, userDataPath, activeDir } = await createProfile({ baseAppVersion: '1.4.300' })
+    const node = process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath
+    const base = join(appRoot, 'orcad')
+    const cli = join(base, 'out', 'cli', 'index.js')
+    const entry = join(base, 'orcad-server.js')
+    const selection = formatServeRuntimeSelection({
+      kind: 'orcad',
+      runtime: node,
+      entry,
+      version: '0.1.0+111111111111'
+    })
+    await mkdir(join(appRoot, 'out', 'main', 'orcad'), { recursive: true })
+    await writeFile(
+      join(appRoot, 'out', 'main', 'orcad', 'orcad-local-serve-selection-entry.js'),
+      `console.log(${JSON.stringify(selection)})`
+    )
+    for (const dir of [base, activeDir]) {
+      await writeFile(join(dir, 'out', 'package.json'), '{"version":"1.4.300"}')
+    }
+    await writeFile(entry, "console.error('started base')")
+    await writeFile(join(activeDir, 'out', 'cli', 'index.js'), "console.error('started slot')")
+    const run = async (flag: string) => {
+      await promisify(execFile)(
+        node,
+        [
+          '--input-type=module',
+          '-e',
+          "import { buildOrcadCli } from './config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs'; await buildOrcadCli(process.argv[1])",
+          cli
+        ],
+        { env: { ...process.env, ORCA_SELF_UPDATE_DISABLED: flag } }
+      )
+      const child = spawn(node, [cli, 'serve', '--supervise', '--port', '0'], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ORCA_USER_DATA_PATH: userDataPath },
+        timeout: 10000
+      })
+      let output = ''
+      child.stderr.on('data', (chunk) => {
+        output += chunk
+        if (output.includes('started base')) {
+          child.kill()
+        }
+      })
+      await once(child, 'close')
+      return output
+    }
+    expect(await run('0')).toContain('started slot')
+    expect(await run('1')).toContain('started base')
+  },
+  30000
+)
 
 /** A desktop package beside the profile, whose serve has unpacked its server into the profile. */
 async function createPackageProfile(packageVersion: string) {
