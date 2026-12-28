@@ -1,8 +1,11 @@
-import { isCustomBuild } from '../../updater/custom-build/custom-build-flag'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
-import { requireManagedOrcadTargetStore } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import { followLinuxServerSelection } from '../../managed-server/lifecycle/orcad-bun-after-connect'
+import {
+  requireManagedOrcadEnvironment,
+  requireManagedOrcadTargetStore,
+  resolveLinkedOrcadContext
+} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   orcadUpdateFailedThisLaunch,
   recordOrcadUpdateFailedThisLaunch
@@ -21,18 +24,22 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
         appVersion,
         ...options
       })
-      const selection = linuxServerSelection()
-      if (selection === 'leave' && !isCustomBuild()) {
-        const { removeAllBunLinuxServers } =
-          await import('../../orcad/bun-linux-server/bun-linux-server-delivery')
-        await removeAllBunLinuxServers().catch(() => {})
-      }
-      if (selection === 'on') {
-        const { prepareBunServerInBackground } =
-          await import('../../managed-server/lifecycle/orcad-bun-background-install')
-        prepareBunServerInBackground(userDataPath, environmentId)
-      }
+      await followLinuxServerSelection({
+        environmentId,
+        withContext: async (run) => {
+          const { environment, deployment } = await requireManagedOrcadEnvironment(
+            userDataPath,
+            environmentId
+          )
+          await run(await resolveLinkedOrcadContext(environment, deployment))
+        }
+      })
       return outcome
+    },
+    finishInterruptedUpdate: async (environmentId) => {
+      const { finishAnsweringManagedOrcadUpdate } =
+        await import('../../managed-server/lifecycle/orcad-managed-update-finish')
+      await finishAnsweringManagedOrcadUpdate(userDataPath, environmentId)
     },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {

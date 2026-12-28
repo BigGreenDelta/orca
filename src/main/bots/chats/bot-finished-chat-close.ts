@@ -10,6 +10,7 @@ import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import { hasPersonalSend } from '../bot-chat-personal-send'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -120,7 +121,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
+    isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs)
   ) {
     return null
   }
@@ -235,7 +236,10 @@ export async function closeIdleFinishedChat(
   if (why === 'quiet' && !backgroundRun && (await hasPersonalSend(host, sessionId))) {
     return false
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+  ) {
     return false
   }
   const recheck = (): boolean => {
