@@ -32,7 +32,9 @@ it('a later successful automation retires only unattended usage-limited chats', 
   setStructuredAgentSessionHost(host)
   onTestFinished(() => setStructuredAgentSessionHost(null))
   const bot = makeBot()
-  const sessions = runtimeBotAutomationSessions(asRuntime({ bots: { list: () => [bot] } }))
+  const sessions = runtimeBotAutomationSessions(
+    asRuntime({ parts: { bots: { records: { list: () => [bot] } } } })
+  )
   const run = { automationId: 'scheduled', bot, rerun: false }
   for (const id of [BG_TASK_CHAT, NO_TASK_CHAT]) {
     expect(await attachChat(host, id, `thread-${id}`)).toMatchObject({ ok: true })
