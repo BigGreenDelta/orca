@@ -578,7 +578,7 @@ describe('closeFinishedBotChat', () => {
     expectTabPlace(TASK_CHAT, 'background')
     const reader = readAgentSessionRecordStore()!
     const base = buildBotChatBase(
-      { db, backgroundRuns: runtime.lookAround },
+      { db, backgroundRuns: runtime.parts.bots.lookAround },
       reader,
       { bot, workspaceId: botLoc().workspaceId, links: [], automationById: new Map(), runs: [] },
       reader.listRecords()
