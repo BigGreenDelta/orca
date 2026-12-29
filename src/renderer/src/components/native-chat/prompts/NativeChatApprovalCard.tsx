@@ -105,6 +105,7 @@ export function NativeChatApprovalCard({
   const {
     text: quietDetailText,
     otherArguments: quietOtherArguments,
+    descriptionRef,
     textRef: quietDetailRef,
     otherArgumentsRef: quietOtherArgumentsRef,
     open: quietDetailOpen,
@@ -217,6 +218,8 @@ export function NativeChatApprovalCard({
                   neededPath={neededPath}
                   newerSubject={newerSubject}
                   quiet={quiet}
+                  quietDetailOpen={quietDetailOpen}
+                  descriptionRef={descriptionRef}
                   roomy={roomy}
                   joined={joined}
                   stacked={stacked}

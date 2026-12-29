@@ -23,6 +23,8 @@ export function NativeChatApprovalContext({
   neededPath,
   newerSubject,
   quiet,
+  quietDetailOpen,
+  descriptionRef,
   roomy,
   joined,
   stacked,
@@ -36,6 +38,8 @@ export function NativeChatApprovalContext({
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
   newerSubject: boolean
   quiet: boolean
+  quietDetailOpen: boolean
+  descriptionRef: React.RefObject<HTMLParagraphElement | null>
   /** Has the space to set its parts apart. */
   roomy: boolean
   joined: boolean
@@ -79,7 +83,16 @@ export function NativeChatApprovalContext({
     >
       {countdown ? <p className="tabular-nums">{countdown}</p> : null}
       {approval.description ? (
-        <p className="whitespace-pre-wrap break-words">{approval.description}</p>
+        <p
+          ref={descriptionRef}
+          className={cn(
+            'whitespace-pre-wrap break-words',
+            // An agent's long text must not push the command being approved out of view.
+            quiet && !quietDetailOpen && 'line-clamp-3'
+          )}
+        >
+          {approval.description}
+        </p>
       ) : null}
       {neededPath ? (
         <p className="break-words">

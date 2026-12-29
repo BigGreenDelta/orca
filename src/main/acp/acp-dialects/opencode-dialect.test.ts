@@ -8,6 +8,7 @@ import {
   IN_PROCESS_OPTIONS_READER,
   readStructuredAgentSessionOptionsAtRest
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
+import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 
@@ -244,5 +245,52 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     )
     expect(resting.current.model).toBe('xiaomi/mimo-v2/high')
     expect(resting.current.effort).toBeUndefined()
+  })
+})
+
+describe('OpenCode permission message', () => {
+  const command = 'nmap -sT 192.0.2.10'
+  const card = (...texts: string[]) =>
+    acpPermissionPresentation(
+      {
+        sessionId: 'session-1',
+        toolCall: {
+          toolCallId: 'call-1',
+          name: 'shell',
+          title: command,
+          kind: 'execute',
+          rawInput: { command, cwd: '/workspace/project' },
+          ...(texts.length > 0
+            ? {
+                content: texts.map((text) => ({
+                  type: 'content',
+                  content: { type: 'text', text }
+                }))
+              }
+            : {})
+        },
+        options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }]
+      },
+      undefined,
+      undefined,
+      acpLaunchSpecFor('opencode')?.dialect
+    ).body
+  const detail = `{\n  "command": "${command}",\n  "cwd": "/workspace/project"\n}`
+
+  it('explains the command above it', () => {
+    expect(card('Checks which ports are open. Changes nothing.')).toMatchObject({
+      title: 'Allow shell?',
+      description: 'Checks which ports are open. Changes nothing.',
+      detail
+    })
+  })
+
+  it('adds nothing without a message or when it repeats the command', () => {
+    expect(card()).not.toHaveProperty('description')
+    expect(card('  ', command)).not.toHaveProperty('description')
+  })
+
+  it('cuts a long message and keeps the command whole', () => {
+    expect(card('a'.repeat(600))).toMatchObject({ description: `${'a'.repeat(512)}…`, detail })
   })
 })

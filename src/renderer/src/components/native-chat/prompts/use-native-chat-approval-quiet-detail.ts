@@ -6,16 +6,17 @@ import {
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { readShellApprovalDetail } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 
-/** A quiet approval's clamped detail: a shell call's command, its other arguments, and whether Details shows. */
+/** A quiet approval's clamped text: its description, a shell call's command and other arguments, and whether Details shows. */
 export function useNativeChatApprovalQuietDetail(
   approval: ChatApproval,
-  /** A quiet card clamps its detail; a full card shows none here. */
+  /** A quiet card clamps its description and detail; a full card shows no detail here. */
   quiet: boolean,
   /** Names the prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
   memoryKey?: string
 ): {
   text: string | null
   otherArguments: string | null
+  descriptionRef: React.RefObject<HTMLParagraphElement | null>
   textRef: React.RefObject<HTMLDivElement | null>
   otherArgumentsRef: React.RefObject<HTMLDivElement | null>
   open: boolean
@@ -30,6 +31,7 @@ export function useNativeChatApprovalQuietDetail(
   const [clamped, setClamped] = useState(false)
   const detail = quiet ? (approval.detail ?? null) : null
   const { toolName, description } = approval
+  const descriptionRef = useRef<HTMLParagraphElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
   const otherArgumentsRef = useRef<HTMLDivElement>(null)
   const shellDetail = useMemo(
@@ -39,8 +41,10 @@ export function useNativeChatApprovalQuietDetail(
   const text = shellDetail?.command ?? detail
   const otherArguments = shellDetail?.otherArguments ?? null
   useLayoutEffect(() => {
-    const nodes = [textRef.current, otherArgumentsRef.current].filter((node) => node !== null)
-    if (nodes.length === 0 || open) {
+    const nodes = [descriptionRef.current, textRef.current, otherArgumentsRef.current].filter(
+      (node) => node !== null
+    )
+    if (!quiet || nodes.length === 0 || open) {
       return undefined
     }
     const measure = (): void =>
@@ -55,7 +59,16 @@ export function useNativeChatApprovalQuietDetail(
       observer.observe(node)
     }
     return () => observer.disconnect()
-  }, [text, otherArguments, open])
-  const showsToggle = text !== null && (open || clamped)
-  return { text, otherArguments, textRef, otherArgumentsRef, open, setOpen, showsToggle }
+  }, [quiet, description, text, otherArguments, open])
+  const showsToggle = quiet && Boolean(description || text !== null) && (open || clamped)
+  return {
+    text,
+    otherArguments,
+    descriptionRef,
+    textRef,
+    otherArgumentsRef,
+    open,
+    setOpen,
+    showsToggle
+  }
 }
