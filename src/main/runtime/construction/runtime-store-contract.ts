@@ -171,6 +171,7 @@ export type RuntimeStore = {
     unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
+    agentCopies?: GlobalSettings['agentCopies']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']

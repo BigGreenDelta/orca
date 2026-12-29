@@ -1,10 +1,18 @@
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
-import { createClaudeStructuredLaunchResolver } from './agent-session/launch/structured-agent-launch-composition.test-support'
-import { applyAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  createClaudeStructuredLaunchResolver,
+  createCodexStructuredLaunchResolver,
+  TEST_SPAWN_TOKEN
+} from './agent-session/launch/structured-agent-launch-composition.test-support'
+import { commitAgentSessionProviderSwitch } from './agent-session/records/agent-session-record-provider-switch'
+import { applyAgentCopy, type AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentLaunchEnv } from './agent-session/environment/structured-agent-launch-env'
+import { partialRuntimeStore } from './construction/test-context/runtime-store-partial-fixture'
+import { StructuredAgentAccountHomes } from './session-tabs/chat/structured-session-account-home'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import { resolveStructuredAgentCommand } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -20,11 +28,7 @@ const identity: AgentSessionJournalIdentity = {
   providerHandle: null
 }
 
-function launch(agentCopy?: string) {
-  const record = agentSessionRecordFixture({
-    sessionId: 'chat',
-    ...(agentCopy ? { agentCopy } : {})
-  })
+function launch(record = agentSessionRecordFixture({ sessionId: 'chat' })) {
   return createClaudeStructuredLaunchResolver({
     store: { getRecord: () => record, pinLaunchDirectory: vi.fn() },
     resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
@@ -44,8 +48,44 @@ function launch(agentCopy?: string) {
 }
 
 describe('a chat that runs as an agent copy', () => {
+  const store = partialRuntimeStore({
+    getSettings: (): AgentCopySettings => ({
+      agentDefaultEnv: {
+        claude: { CLAUDE_CONFIG_DIR: resolve('base-claude') },
+        pi: { PI_CODING_AGENT_DIR: resolve('base-pi') },
+        codex: { CODEX_HOME: resolve('base-codex') }
+      },
+      agentCopies: [
+        {
+          id: 'claude.code-mode',
+          name: 'Code mode',
+          agent: 'claude',
+          env: { CLAUDE_CONFIG_DIR: resolve('copy-claude') }
+        },
+        {
+          id: 'pi.work',
+          name: 'Work',
+          agent: 'pi',
+          env: { PI_CODING_AGENT_DIR: resolve('copy-pi') }
+        }
+      ]
+    })
+  })
+  const { resolveForSwitch } = new StructuredAgentAccountHomes({
+    requireStore: () => store,
+    launchEnv: (agent, settings) => structuredAgentLaunchEnv(agent, settings, {}),
+    resolveWorktreePath: async () => process.cwd(),
+    getAccounts: () => ({
+      prepareHostAgentLaunch: async () => {},
+      getClaudeConfigDirectory: () => null
+    }),
+    getCodexLaunchPreparer: () => null,
+    getCodexLaunchHomeReader: () => null
+  })
+
   it("starts with the copy's command, arguments and environment", async () => {
-    const copied = await launch('claude.code-mode')
+    const record = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.code-mode' })
+    const copied = await launch(record)
     expect(copied.pathToClaudeCodeExecutable).toBe('/opt/copy/claude')
     expect(copied.options.extraArgs?.model).toBe('haiku')
     expect(copied.options.extraArgs).not.toHaveProperty('from-settings')
@@ -59,7 +99,59 @@ describe('a chat that runs as an agent copy', () => {
   })
 
   it('refuses when the copy is gone instead of starting the agent', async () => {
-    await expect(launch('claude.gone')).rejects.toThrow('Unknown agent copy "claude.gone"')
+    const record = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.gone' })
+    await expect(launch(record)).rejects.toThrow('Unknown agent copy "claude.gone"')
+  })
+
+  it('starts plain Codex after a switch and runs the original copy on returning to Claude', async () => {
+    const original = agentSessionRecordFixture({ sessionId: 'chat', agentCopy: 'claude.code-mode' })
+    const switched = commitAgentSessionProviderSwitch(original, {
+      provider: 'codex',
+      accountHome: await resolveForSwitch('codex', original),
+      now: 1
+    })
+    const codex = await createCodexStructuredLaunchResolver({
+      store: { getRecord: () => switched, pinLaunchDirectory: vi.fn() },
+      resolveCommand: () => ({ command: '/usr/local/bin/codex', prefixArgs: [] }),
+      resolveLaunchArgs: () => []
+    })({ identity: { ...identity, agent: 'codex' }, spawnToken: TEST_SPAWN_TOKEN })
+    expect(codex.command).toBe('/usr/local/bin/codex')
+    expect(codex.codexHome).toBe(resolve('base-codex'))
+    const returned = commitAgentSessionProviderSwitch(switched, {
+      provider: 'claude',
+      accountHome: await resolveForSwitch('claude', switched),
+      now: 2
+    })
+    const claude = await launch(returned)
+    expect(claude.pathToClaudeCodeExecutable).toBe('/opt/copy/claude')
+    expect(claude.claudeConfigDir).toBe(resolve('copy-claude'))
+  })
+
+  it.each([
+    { agentCopy: 'pi.work', home: 'copy-pi' },
+    { agentCopy: undefined, home: 'base-pi' }
+  ])('restores $home after switching to plain Claude and back', async ({ agentCopy, home }) => {
+    const original = agentSessionRecordFixture({
+      sessionId: 'chat',
+      provider: 'pi',
+      agentCopy,
+      accountHome: { variable: 'PI_CODING_AGENT_DIR', path: resolve(home) }
+    })
+    const switched = commitAgentSessionProviderSwitch(original, {
+      provider: 'claude',
+      accountHome: await resolveForSwitch('claude', original),
+      now: 1
+    })
+    expect(switched.accountHome).toEqual({
+      variable: 'CLAUDE_CONFIG_DIR',
+      path: resolve('base-claude')
+    })
+    const returned = commitAgentSessionProviderSwitch(switched, {
+      provider: 'pi',
+      accountHome: await resolveForSwitch('pi', switched),
+      now: 2
+    })
+    expect(returned.accountHome).toEqual({ variable: 'PI_CODING_AGENT_DIR', path: resolve(home) })
   })
 })
 
