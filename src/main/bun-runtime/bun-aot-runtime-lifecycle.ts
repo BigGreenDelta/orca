@@ -275,6 +275,8 @@ export function createBunAotRuntimeLifecycleController(options: {
     if (binaryPresent) {
       bindBunAotCircuitBreakerObservers({
         breaker,
+        userDataPath: options.userDataPath,
+        appVersion: options.appVersion,
         isActive: () => !disposed,
         onTrip: (reason) => {
           void writeBunAotDisabledAfterFailureMarker(
