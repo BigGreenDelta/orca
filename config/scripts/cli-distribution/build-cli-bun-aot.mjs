@@ -123,7 +123,9 @@ try {
           tsconfig: BUN_AOT_TSCONFIG,
           define: {
             __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
-            ORCA_SELF_UPDATE_DISABLED: JSON.stringify(process.env.ORCA_SELF_UPDATE_DISABLED === '1'),
+            ORCA_SELF_UPDATE_DISABLED: JSON.stringify(
+              process.env.ORCA_SELF_UPDATE_DISABLED === '1'
+            ),
             __ORCA_BUN_AOT__: 'true'
           },
           external: externals,
