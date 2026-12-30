@@ -1,3 +1,4 @@
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -273,4 +274,25 @@ describe('bot composer harness switch default sync', () => {
     expect(env.bot().agent).toBe('claude')
     expect(env.agentChangedCalls).toHaveLength(0)
   })
+})
+
+it('restores the owner Home copy for new bot chats after switching back', async () => {
+  const initial = makeTestBot({
+    agent: 'claude',
+    agentCopy: 'claude.work',
+    chatAgent: 'claude',
+    chatSessionId: 'owner-home',
+    folderWorkspaceId: 'home-bot'
+  })
+  const env = await createBotHarness(initial)
+  const record = agentSessionRecordFixture({
+    sessionId: 'owner-home',
+    agentCopy: 'claude.work',
+    location: { workspaceId: folderWorkspaceKey(initial.folderWorkspaceId) }
+  })
+  await env.wiring.onProviderSwitched({ ...record, provider: 'codex' }, 'claude')
+  expect(env.bot().agent).toBe('codex')
+  expect(env.bot().agentCopy).toBeUndefined()
+  await env.wiring.onProviderSwitched(record, 'codex')
+  expect(env.bot()).toMatchObject({ agent: 'claude', agentCopy: 'claude.work' })
 })

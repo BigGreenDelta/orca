@@ -1,4 +1,9 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
+import {
+  agentCopyForAgent,
+  findAgentCopy,
+  type AgentCopySettings
+} from '#shared/agent-launch/catalog/agent-copies'
 import type { ConfiguredChatPermission } from '../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -22,6 +27,8 @@ import { botHomeFolder } from '../workspaces/bot-home'
 import { linkBotOwnSkills } from '../skills/bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
+  accessRank,
+  isAgentChatPermissionMode,
   configuredChatPermissionMode,
   type NewChatPermissionSettings
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -80,7 +87,11 @@ export function createBotProviderSwitchSync(
       bot.id,
       'owner',
       { sessionId: record.sessionId, agent: record.provider },
-      { agent: record.provider, launch }
+      {
+        agent: record.provider,
+        launch,
+        agentCopy: agentCopyForAgent(record.agentCopy, record.provider)
+      }
     )
     await linkBotOwnSkills(botHomeFolder(updated), {
       agent: record.provider,
@@ -137,19 +148,32 @@ export function createBotDefaultTargetResolver(
 /** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
 export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
-  getSettings: () => NewChatPermissionSettings
+  getSettings: () => NewChatPermissionSettings & Pick<AgentCopySettings, 'agentCopies'>
 }) {
   return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
     const settings = deps.getSettings()
     const pinned = deps.botOfRecord(record)?.permissionMode
-    return {
-      mode: configuredChatPermissionMode(agent, pinned, settings),
-      agentOverride:
-        !pinned &&
-        isTuiAgent(agent) &&
-        hasTypedAgentPermission(settings) &&
-        resolveAgentPermission(agent, settings).source === 'agent'
+    const configured = configuredChatPermissionMode(agent, pinned, settings)
+    const agentOverride =
+      !pinned &&
+      isTuiAgent(agent) &&
+      hasTypedAgentPermission(settings) &&
+      resolveAgentPermission(agent, settings).source === 'agent'
+    const copyId = agentCopyForAgent(record.agentCopy, agent)
+    const permission = copyId && findAgentCopy(settings, copyId)?.permission
+    if (!permission) {
+      return { mode: configured, agentOverride }
     }
+    // A copy can tighten an existing agent override or bot pin, never relax it.
+    const mode = configuredChatPermissionMode(agent, permission, settings)
+    if (
+      (pinned || agentOverride) &&
+      isAgentChatPermissionMode(configured) &&
+      (!isAgentChatPermissionMode(mode) || accessRank(configured) < accessRank(mode))
+    ) {
+      return { mode: configured, agentOverride: true }
+    }
+    return { mode, agentOverride: true }
   }
 }
 

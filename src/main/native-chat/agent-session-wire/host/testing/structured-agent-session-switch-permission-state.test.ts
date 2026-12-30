@@ -1,3 +1,5 @@
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
+import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
 import * as handoff from '../../operations/structured-agent-session-provider-handoff'
 import { expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -542,3 +544,33 @@ it('re-checks running background work right before replacing the process during 
     await rig.dispose()
   }
 })
+
+it.each([undefined, 'full-access'] as const)(
+  'caps a returning copy at Ask with bot permission %s',
+  (pinned) => {
+    let copyMode: AgentChatPermissionChoice = 'ask'
+    let limit: 'ask' | 'full-access' = 'full-access'
+    const configured = createConfiguredPermissionMode({
+      botOfRecord: () => (pinned ? makeTestBot({ permissionMode: limit }) : null),
+      getSettings: () => ({
+        agentPermissionDefault: 'full-access',
+        agentPermissionOverrides: { claude: limit },
+        agentCopies: [{ id: 'claude.work', name: 'Work', agent: 'claude', permission: copyMode }]
+      })
+    })
+    const record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: 'codex',
+      agentCopy: 'claude.work',
+      permissionMode: 'full-access'
+    })
+    expect(handoff.queuedPickPermissionMode('claude', 'full-access', record, configured)).toBe(
+      'ask'
+    )
+    copyMode = 'full-access'
+    limit = 'ask'
+    expect(handoff.queuedPickPermissionMode('claude', 'full-access', record, configured)).toBe(
+      'ask'
+    )
+  }
+)
