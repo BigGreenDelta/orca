@@ -173,6 +173,11 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           <TabBarAgentPickerEntry
             inventory={agentPickerInventory}
             detectedIds={agentMenu.state === 'settled' ? agentMenu.detection.detectedIds : null}
+            customAgentRows={
+              agentMenu.state === 'settled'
+                ? agentMenu.rows.filter((row) => 'custom' in row && row.custom === true)
+                : undefined
+            }
             terminalPending={agentMenu.state === 'settled' && agentMenu.terminalPending}
             worktreeId={worktreeId}
             groupId={resolvedGroupId}
@@ -210,6 +215,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             bot={bot}
             offers={botOffers}
             workspaceId={worktreeId}
+            groupId={resolvedGroupId}
             model={agentMenu}
             runLaunch={launchAgentRow}
           />

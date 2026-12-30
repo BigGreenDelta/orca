@@ -1,13 +1,16 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
+import {
+  AGENT_COPY_DISABLED_MESSAGE,
+  findAgentCopy
+} from '#shared/agent-launch/catalog/agent-copies'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { resolveBotPermissionMode } from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
@@ -62,6 +65,7 @@ export type BotChatDependencies = BotHomeHandover & {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
+  assertCanStartChat?: (bot: Bot) => void
   /** Creates `sessionId` at rest, with its tab, in the agent's home, acting for the Home's person; its
    *  first message starts it. */
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
@@ -248,6 +252,22 @@ export function botChatSessions(deps: BotChatDependencies) {
   }
 }
 
+function assertBotCopyEnabled(runtime: OrcaRuntimeService, bot: Bot): void {
+  if (
+    bot.agentCopy &&
+    findAgentCopy(runtime.parts.host.requireStore().getSettings(), bot.agentCopy)?.disabled
+  ) {
+    throw new BotSessionRefusedError(
+      bot.agent,
+      refuse(
+        'agent_session_operation_invalid',
+        { reason: 'agentCopyDisabled' },
+        AGENT_COPY_DISABLED_MESSAGE
+      )
+    )
+  }
+}
+
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
@@ -257,14 +277,15 @@ export async function startBotSession(
   bot: Bot,
   input: BotSessionStart
 ): Promise<string> {
+  assertBotCopyEnabled(runtime, bot)
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     const { botConversationActsFor } = runtime.parts.orchestration.getOrchestrationDb()
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
-  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.parts.host.requireStore().getSettings()
+  const permissionMode = resolveBotPermissionMode(settings(), bot)
+  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
@@ -279,12 +300,13 @@ export async function startBotSession(
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
-  const create =
-    input.background ||
-    input.actsFor?.listHolder !== undefined ||
-    !opensHostTab(input.actsFor?.actsFor)
-      ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktreeLazily
+  const opensTab =
+    !input.background &&
+    input.actsFor.listHolder === undefined &&
+    opensHostTab(input.actsFor.actsFor)
+  const create = opensTab
+    ? createStructuredAgentSessionForWorktreeLazily
+    : createBackgroundStructuredAgentSession
   const created = await create({
     runtime,
     ensureHost: host,
@@ -297,6 +319,7 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     ...botSessionAgent(bot),
+    ...(opensTab && input.tabGroupId ? { tabPlacement: { groupId: input.tabGroupId } } : {}),
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
@@ -332,6 +355,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
     moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
+    assertCanStartChat: (bot) => assertBotCopyEnabled(runtime, bot),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,
