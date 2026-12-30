@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { useAppStore } from '@/store'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
@@ -46,16 +45,11 @@ export function usePendingNativeChatOptions(
           snapshot.some((option) => option.id === id && option.settable)
         ) {
           if (current.chatLaunchPick) {
-            const inputs = current.request.launchInputs
             store.updatePendingWorktreeCreation(current.creationId, {
               chatLaunchPick: {
                 agent: current.chatLaunchPick.agent,
                 options: { ...current.chatLaunchPick.options, [id]: encoded }
-              },
-              ...(id === 'permissionMode' &&
-              agentCopyIdFromLaunchOptions(inputs?.chatSessionOptions, inputs?.sessionOptions)
-                ? { chatSessionOptions: { permissionMode: encoded } }
-                : {})
+              }
             })
           } else {
             store.updatePendingWorktreeCreation(current.creationId, {
