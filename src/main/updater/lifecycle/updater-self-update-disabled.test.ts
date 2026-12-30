@@ -28,7 +28,7 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({ configureMacShipItSch
 vi.mock('../linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root',
   getLinuxRootPackageType: () => null,
-  isExternallyManagedLinuxInstall: () => false
+  isExternallyManagedLinuxInstall: async () => false
 }))
 vi.mock('../linux-package/appimage-runtime-identity', () => ({
   hasAppImagePathEnvironment: () => true
