@@ -15,10 +15,11 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import {
+  AGENT_COPY_DISABLED_MESSAGE,
   agentCopyIdFromLaunchOptions,
-  applyAgentCopyFromOptions,
-  withAgentCopyOption
+  findAgentCopy
 } from '#shared/agent-launch/catalog/agent-copies'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
@@ -120,11 +121,13 @@ export async function resolveUnlaunchedIntent(
   // A copy this host does not have refuses here, before anything is created.
   const copyId = agentCopyIdFromLaunchOptions(intent.sessionOptions, intent.chatOptions)
   if (copyId) {
-    applyAgentCopyFromOptions(
-      intent.agent,
-      runtime.parts.host.requireStore().getSettings(),
-      withAgentCopyOption(undefined, copyId)
-    )
+    const copy = findAgentCopy(runtime.parts.host.requireStore().getSettings(), copyId)
+    if (copy?.agent !== intent.agent) {
+      throw new OrchestrationError('agent_unconfigured', `Unknown agent copy "${copyId}".`)
+    }
+    if (!intent.reuseTerminal && copy.disabled) {
+      throw new OrchestrationError('agent_unconfigured', AGENT_COPY_DISABLED_MESSAGE)
+    }
   }
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })

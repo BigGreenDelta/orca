@@ -1,5 +1,5 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import {
-  agentCopyForAgent,
   agentCopyIdFromLaunchOptions,
   withAgentCopyOption
 } from '#shared/agent-launch/catalog/agent-copies'

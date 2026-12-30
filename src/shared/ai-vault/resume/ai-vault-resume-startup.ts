@@ -1,5 +1,6 @@
 // Share desktop/mobile saved-conversation startups using host platform, actual shell and launch settings.
 
+import { applyAgentCopyFromOptions } from '../../agent-launch/catalog/agent-copies'
 import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import {
@@ -39,8 +40,7 @@ import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-referen
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
-> &
-  Partial<
+> & { agentCopy?: string } & Partial<
     Pick<
       AiVaultSession,
       | 'executionHostId'
@@ -63,8 +63,23 @@ export type AiVaultResumeStartup = {
   prompt?: string
 }
 
-export type AiVaultResumeLaunchSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> &
+export type AiVaultResumeLaunchSettings = Partial<
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentCopies'>
+> &
   AgentLaunchProfileSettings
+
+export function chatForkLaunchSettings(
+  session: AiVaultResumeCommandSession,
+  settings: AiVaultResumeLaunchSettings | null | undefined
+): AiVaultResumeLaunchSettings {
+  if (!session.agentCopy) {
+    return settings ?? {}
+  }
+  if (!isResumableTuiAgent(session.agent)) {
+    throw new Error('This session cannot be opened in the CLI.')
+  }
+  return applyAgentCopyFromOptions(session.agent, settings ?? {}, { agentCopy: session.agentCopy })
+}
 
 /** The platform and live shell a resume line is written for, and the Codex home it pins. */
 export type AiVaultResumeHostShell = {
@@ -158,6 +173,7 @@ export function buildAiVaultLocalResumeStartup(
     const startupPlan = buildAgentResumeStartupPlan({
       agent: session.agent,
       providerSession: localProviderSession,
+      agentCopy: session.agentCopy,
       cmdOverrides: resumeCommandOverrides(args),
       platform,
       agentHostPlatform: args.host.agentHostPlatform,
@@ -249,6 +265,7 @@ export function buildAiVaultForkStartup(
   const plan = buildAgentResumeStartupPlan({
     agent: session.agent,
     providerSession,
+    agentCopy: session.agentCopy,
     cmdOverrides: resumeCommandOverrides(args),
     platform,
     agentHostPlatform: args.host.agentHostPlatform,

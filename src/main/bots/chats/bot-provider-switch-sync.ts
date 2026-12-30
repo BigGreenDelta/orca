@@ -1,9 +1,6 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
-import {
-  agentCopyForAgent,
-  findAgentCopy,
-  type AgentCopySettings
-} from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy, type AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import { savableChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   copySwitchPermission,

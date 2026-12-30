@@ -28,10 +28,9 @@ import { createStructuredAgentSessionOperationId } from '#shared/agent-session/l
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentCopyBase, isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import {
-  agentCopyBase,
   agentCopyIdFromOptions,
-  isAgentCopyId,
   withAgentCopyOption
 } from '#shared/agent-launch/catalog/agent-copies'
 import {
@@ -132,6 +131,9 @@ export function hasLaunchModelFlags(flags: Flags): boolean {
   return flags.has('model') || flags.has('effort')
 }
 
+export const COPY_UNSUPPORTED_MESSAGE =
+  'This Orca host cannot start agent copies. Update Orca on the execution host, or pass the base agent to --agent.'
+
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
 export const SURFACE_UNSUPPORTED_MESSAGE =
   'This Orca host cannot start an agent as a chat or a terminal on request. Update Orca on the execution host, or omit --surface.'
@@ -181,10 +183,7 @@ export async function callAgentLaunch(
     agentCopyIdFromOptions(launch.sessionOptions) &&
     !capabilities.includes(AGENT_LAUNCH_AGENT_COPY_RUNTIME_CAPABILITY)
   ) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Orca host cannot start agent copies. Update Orca on the execution host, or pass the base agent to --agent.'
-    )
+    throw new RuntimeClientError('incompatible_runtime', COPY_UNSUPPORTED_MESSAGE)
   }
   if (
     launch.agent === 'dsh' &&

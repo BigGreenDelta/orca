@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { isAgentCopyId } from '../../agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '../../agent-launch/catalog/agent-copy-id'
 import { AgentSessionSelectionSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 import {
   SendBody,
@@ -90,6 +90,7 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .object({
       worktree: WorktreeIdentifier,
       agent: StructuredAgent,
+      agentCopy: z.custom<string>(isAgentCopyId, { message: 'Invalid agent copy' }).optional(),
       resumeFrom: ResumeWriterAdmission.optional()
     })
     .strict()

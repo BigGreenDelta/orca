@@ -90,7 +90,10 @@ it.each(['another project', 'reopened base', 'reopened copy', 'start page draft'
                 projectless: false
               }
             })
-          : mount({ recovery: { ...agent, note: '' } })
+          : mount({
+              reopened: true,
+              resumed: { agent, agentWasInUse: true, places: {}, command: '', projectless: false }
+            })
     if (scenario === 'another project') {
       first.rerender('two')
     }

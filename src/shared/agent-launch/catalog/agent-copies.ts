@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { AgentCopy, TuiAgent } from './tui-agent'
+import { agentCopyBase, isAgentCopyId } from './agent-copy-id'
 import { isTuiAgent } from './tui-agent-config'
 import { normalizeAgentModelOptionChoices } from '../choices/agent-launch-choices'
 import { isAgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
@@ -9,9 +10,10 @@ export type { AgentCopy }
 /** The session option naming a launch's copy, so every route and every resume of it keeps it. */
 export const AGENT_COPY_OPTION_ID = 'agentCopy'
 
+export const AGENT_COPY_DISABLED_MESSAGE = 'This agent copy is turned off.'
+
 export const MAX_AGENT_COPIES = 64
 const MAX_NAME_LENGTH = 80
-const COPY_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 
 export type AgentCopySettings = Partial<
   Pick<
@@ -25,30 +27,6 @@ export type AgentCopySettings = Partial<
     | 'nativeChatProviders'
   >
 >
-
-/** The built-in agent a copy id names, or null for anything that is not a well-formed copy id. */
-export function agentCopyBase(id: string): TuiAgent | null {
-  const dot = id.indexOf('.')
-  if (dot <= 0) {
-    return null
-  }
-  const base = id.slice(0, dot)
-  return isTuiAgent(base) && COPY_SLUG.test(id.slice(dot + 1)) ? base : null
-}
-
-export function isAgentCopyId(value: unknown): value is string {
-  return typeof value === 'string' && agentCopyBase(value) !== null
-}
-
-/** A chat keeps its original copy across switches, but only uses it with its own agent. */
-export function agentCopyForAgent(id: string | undefined, agent: string): string | undefined {
-  return id && agentCopyBase(id) === agent ? id : undefined
-}
-
-/** Whether `selector` names `base` itself or one of its copies. */
-export function selectsAgent(selector: string | undefined, base: string): boolean {
-  return selector !== undefined && (agentCopyBase(selector) ?? selector) === base
-}
 
 function normalizeEnv(value: unknown): Record<string, string> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -252,7 +230,8 @@ function withSlot<V, K extends string>(
 export function applyAgentCopyFromOptions<T extends AgentCopySettings>(
   agent: TuiAgent,
   settings: T,
-  options: Readonly<Record<string, unknown>> | null | undefined
+  options: Readonly<Record<string, unknown>> | null | undefined,
+  restoringTab = false
 ): T {
   const id = agentCopyIdFromOptions(options)
   if (!id) {
@@ -261,6 +240,9 @@ export function applyAgentCopyFromOptions<T extends AgentCopySettings>(
   const copy = findAgentCopy(settings, id)
   if (!copy || copy.agent !== agent) {
     throw new Error(`Unknown agent copy "${id}"`)
+  }
+  if (copy.disabled && !restoringTab) {
+    throw new Error(AGENT_COPY_DISABLED_MESSAGE)
   }
   return applyAgentCopy(settings, copy)
 }

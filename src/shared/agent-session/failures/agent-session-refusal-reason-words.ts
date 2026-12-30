@@ -131,6 +131,7 @@ const REASON_WORDS = {
     claudeAccountFolderMissing: { fact: 'claudeAccountFolderMissing', action: 'actFirst' },
     claudeAccountSetupFailed: { fact: 'claudeAccountSetupFailed', action: 'retry' },
     codexSystemHomeMissing: { fact: 'codexSystemHomeMissing', action: 'actFirst' },
+    agentCopyDisabled: causeWords('agentCopyDisabled', 'actFirst'),
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
     autoPermissionUnavailable: { fact: 'autoPermissionUnavailable', action: 'actFirst' },
@@ -180,6 +181,7 @@ const REASON_WORDS = {
     recordMissing: codeWords('retry')
   },
   agent_session_identity_required: {
+    agentCopyMissing: causeWords('agentCopyMissing', 'actFirst'),
     recordMissing: causeWords('chatNotFound', 'goElsewhere', 'startNewChat'),
     // Usually not written yet: the agent saves it after its first reply.
     transcriptNotFound: causeWords('historyUnavailable', 'retry', 'tryAgain'),

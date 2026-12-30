@@ -1,7 +1,10 @@
+import { startBotSession } from './bot-chat-session'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
 import {
   botEffectivePermissionMode,
+  botSessionAgent,
   botStartOptions,
   findReusableEmptyBotChat
 } from './bot-start-options'
@@ -40,6 +43,41 @@ describe('background work of a bot that runs as an agent copy', () => {
     expect(botStartOptions(read, { ...copy, launch: { model: 'sonnet' } }, true).model).toBe(
       'sonnet'
     )
+  })
+})
+
+describe('a bot on a copy beside a bot on a custom agent', () => {
+  const custom = { agent: 'claude-acp' }
+
+  it('starts each on its own agent, and only the copy takes the saved copy setup', () => {
+    const read = () => settings
+    expect(botSessionAgent({ agent: 'claude', agentCopy: 'claude.haiku' })).toEqual({
+      agent: 'claude',
+      agentCopy: 'claude.haiku'
+    })
+    expect(botSessionAgent(custom)).toEqual(custom)
+    expect(botStartOptions(read, custom, true)).toEqual({})
+  })
+
+  it("never reuses the copy's empty chat for the custom agent, or the other way round", () => {
+    const records = {
+      copy: { provider: 'claude', agentCopy: 'claude.haiku' },
+      custom: { provider: 'claude-acp' }
+    }
+    const reuse = (bot: { agent: string; agentCopy?: string }) =>
+      findReusableEmptyBotChat(
+        [
+          { chatId: 'copy', empty: true },
+          { chatId: 'custom', empty: true }
+        ],
+        new Set(['copy', 'custom']),
+        { getRecord: (id) => (id === 'copy' ? records.copy : records.custom) },
+        bot,
+        () => true,
+        { launchOptions: () => ({}), permissionMode: () => undefined, fellBackToAsk: () => false }
+      )
+    expect(reuse(custom)).toBe('custom')
+    expect(reuse({ agent: 'claude', agentCopy: 'claude.haiku' })).toBe('copy')
   })
 })
 
@@ -83,4 +121,20 @@ describe('findReusableEmptyBotChat permissionMode matching', () => {
     expect(reuse(['empty-full'], 'ask')).toBeNull()
     expect(reuse(['empty-ask'], undefined, 'full-access')).toBeNull()
   })
+})
+
+it('refuses a new bot conversation before recording whom it acts for when its copy is off', async () => {
+  const bot = makeTestBot({ agent: 'claude', agentCopy: 'claude.off' })
+  const saved = { agentCopies: [{ id: 'claude.off', name: 'Off', disabled: true }] }
+  const stamped: string[] = []
+  const botConversationActsFor = { recordBotConversationActsFor: (id: string) => stamped.push(id) }
+  const parts = {
+    host: { requireStore: () => ({ getSettings: () => saved }) },
+    orchestration: { getOrchestrationDb: () => ({ botConversationActsFor }) }
+  }
+  await expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no chat host is needed to refuse a start.
+    startBotSession({ parts } as never, bot, { background: true, actsFor: { actsFor: [] } })
+  ).rejects.toThrow('This agent copy is turned off.')
+  expect(stamped).toEqual([])
 })

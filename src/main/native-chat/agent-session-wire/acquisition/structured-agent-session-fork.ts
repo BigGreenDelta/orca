@@ -19,10 +19,14 @@ import {
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalError,
+  isAgentSessionRefusalError
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
-import { agentCopyForAgent, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(
@@ -44,12 +48,18 @@ export async function prepareStructuredAgentSessionFork(
   } = await admitStructuredAgentSessionFork(input)
   // A fork inherits only the active copy. Refuse a deleted one before the provider copies anything.
   const agentCopy = agentCopyForAgent(record.agentCopy, input.agent)
-  if (
-    agentCopy &&
-    input.readAgentCopySettings &&
-    findAgentCopy(input.readAgentCopySettings(), agentCopy)?.agent !== input.agent
-  ) {
-    throw new Error(`Unknown agent copy "${agentCopy}"`)
+  let copyEnv: Readonly<Record<string, string>> | undefined
+  if (agentCopy && input.readAgentCopySettings) {
+    const copy = findAgentCopy(input.readAgentCopySettings(), agentCopy)
+    if (copy?.agent !== input.agent) {
+      throw new Error(`Unknown agent copy "${agentCopy}"`)
+    }
+    copyEnv = copy.env
+    if (copy.disabled) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'agentCopyDisabled'
+      })
+    }
   }
   // The fork mark comes from the record's forkedFrom, so the name stays the source's own.
   const title = normalizeAgentSessionConversationName(
@@ -111,6 +121,7 @@ export async function prepareStructuredAgentSessionFork(
     host.deps.adapter.copyConversation!({
       record,
       checkpoint: selected.checkpoint,
+      ...(copyEnv ? { copyEnv } : {}),
       title,
       identity: {
         sessionId: record.sessionId,

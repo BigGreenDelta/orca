@@ -1,4 +1,8 @@
-import { agentCopyForAgent, applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
+import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -67,12 +71,23 @@ export class StructuredAgentAccountHomes {
     return async (
       {
         launchEnv,
-        location
-      }: Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
+        location,
+        agentCopy
+      }: { agentCopy?: string } & Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
         Partial<Pick<StructuredAgentAccountHomeRequest, 'location'>>,
       permissionMode?: string
-    ) =>
-      registration.resolveAccountHome(
+    ) => {
+      if (agent === 'claude' && agentCopy) {
+        const copy = findAgentCopy(this.host.requireStore().getSettings(), agentCopy)
+        const env = copy?.agent === agent && claudeCopyAccountEnv(copy.env, undefined)
+        if (env) {
+          return accountHome.agentSessionAccountHome(
+            CLAUDE_STRUCTURED_AGENT,
+            defaultClaudeConfigDir(env)
+          )
+        }
+      }
+      return registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
@@ -108,6 +123,7 @@ export class StructuredAgentAccountHomes {
           hostSettings: () => this.host.requireStore().getSettings()
         }
       )
+    }
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null
@@ -130,7 +146,7 @@ export class StructuredAgentAccountHomes {
       return null
     }
     const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
-    return (await read?.({ launchEnv, location })) ?? null
+    return (await read?.({ launchEnv, location, agentCopy: record.agentCopy })) ?? null
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the
@@ -180,7 +196,12 @@ export class StructuredAgentAccountHomes {
         ? normalizeCodexRuntimeSelection(this.host.requireStore().getSettings()).host
         : undefined
     const launchEnv = this.launchEnv(provider, record.agentCopy)
-    const home = (await prepare?.({ launchEnv, location })) ?? null
+    const home =
+      (await prepare?.({
+        launchEnv,
+        location,
+        agentCopy: targetAccount ? undefined : record.agentCopy
+      })) ?? null
     if (named) {
       return named.prepared(home)
     }
@@ -233,7 +254,7 @@ export class StructuredAgentAccountHomes {
     await this.host.getAccounts().prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
     const launchEnv = this.launchEnv(agent, scope?.agentCopy)
     return resolveAccountHome(
-      { launchEnv, location: scope?.location ?? null },
+      { launchEnv, location: scope?.location ?? null, agentCopy: scope?.agentCopy },
       scope?.permissionMode
     )
   }

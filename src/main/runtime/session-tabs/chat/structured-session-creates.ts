@@ -95,10 +95,11 @@ export class StructuredSessionCreates {
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   launchSeedOptions(
     agent: StructuredAgentId,
-    source: 'chat' | 'configured' = 'configured'
+    source: 'chat' | 'configured' = 'configured',
+    agentCopy?: string
   ): Record<string, string> | undefined {
     return structuredLaunchSeedOptions(
-      this.host.workspaces.requireStore().getSettings(),
+      applyAgentCopyById(this.host.workspaces.requireStore().getSettings(), agentCopy),
       agent,
       source
     )
@@ -215,7 +216,10 @@ export class StructuredSessionCreates {
       ? (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const selectedAccountHome = await resolveAccountHome(
+      { launchEnv, location, agentCopy },
+      permissionMode
+    )
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport

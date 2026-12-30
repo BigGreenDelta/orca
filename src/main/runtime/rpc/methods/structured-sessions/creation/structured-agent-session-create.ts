@@ -38,7 +38,10 @@ import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-ses
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
-import { refuseAgentCopy } from './structured-agent-session-create-prepared'
+import {
+  refuseAgentCopy,
+  withTerminalConversationCopy
+} from './structured-agent-session-create-prepared'
 import type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 export type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 
@@ -87,7 +90,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
         )
       : undefined)
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
-  let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
+  let host = args.resumeFrom || args.forkFrom || args.agentCopy ? await args.ensureHost() : null
+  args = await withTerminalConversationCopy(args.runtime, args)
   refuseAgentCopy(args.runtime.parts.host, host, args)
   const resolved = await args.runtime.parts.chatHost.resolveStructuredAgentSessionCreateIntent({
     seedSource: args.seedSource,
