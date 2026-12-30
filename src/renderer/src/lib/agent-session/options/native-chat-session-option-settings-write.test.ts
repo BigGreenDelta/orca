@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePendingNativeChatOptions } from '@/components/worktree-creation/use-pending-native-chat-options'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import {
   applyNativeChatSessionOptionSettingsMutation,
   structuredLaunchSeedOptions
@@ -112,3 +114,49 @@ for (const agent of ['claude', 'codex'] as const) {
     expect(nextChat()).toMatchObject({ model: 'switched', effort: 'high' })
   })
 }
+
+vi.mock(
+  '@/components/native-chat/session/options/structured/use-harness-switch-availability',
+  () => ({
+    useHarnessSwitchAvailability: () => ({ released: true, supported: true })
+  })
+)
+
+it.each([
+  ['on Codex', ['codex', 'ask', 'claude']],
+  ['after returning to the copy', ['codex', 'claude', 'ask', 'codex', 'claude']],
+  [
+    'across repeated changes',
+    ['ask', 'codex', 'full-access', 'claude', 'ask', 'codex', 'auto', 'claude', 'ask']
+  ]
+] as const)('keeps the last manual permission %s during creation', async (_, steps) => {
+  const entry = makeVisiblePendingWorktreeCreation('pending')
+  entry.request.agent = 'claude'
+  entry.request.agentLaunchRoute = 'structured-native-chat'
+  entry.request.launchInputs = {
+    sessionOptions: { agentCopy: 'claude.work', permissionMode: 'full-access' }
+  }
+  useAppStore.setState({ pendingWorktreeCreations: { pending: entry } })
+  const pending = () => useAppStore.getState().pendingWorktreeCreations.pending
+  const { result, rerender, unmount } = renderHook(() =>
+    usePendingNativeChatOptions(pending(), 'local', undefined)
+  )
+  let permissionMode = 'full-access'
+  for (const step of steps) {
+    await act(async () => {
+      if (step === 'codex' || step === 'claude') {
+        expect(await result.current.harnessSwitch?.switchTo(step, {})).toBe(true)
+      } else {
+        await result.current.surface.setOption('permissionMode', step)
+        permissionMode = step
+      }
+    })
+    rerender()
+    const current = pending()
+    if (step !== 'codex') {
+      const launch = projectPendingStructuredWorktreeRequest(current, current.request)
+      expect(launch.launchInputs?.chatSessionOptions?.permissionMode).toBe(permissionMode)
+    }
+  }
+  unmount()
+})
