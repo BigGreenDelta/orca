@@ -285,8 +285,15 @@ export function pendingCreationChatOptions(
     return inputs?.chatSessionOptions ?? inputs?.sessionOptions
   }
   // The pending pick replaces model options, but the original agent still owns its copy.
-  const copy = agentCopyIdFromLaunchOptions(inputs?.chatSessionOptions, inputs?.sessionOptions)
-  return withAgentCopyOption(pick.options, agentCopyForAgent(copy, pick.agent))
+  const copy = agentCopyForAgent(
+    agentCopyIdFromLaunchOptions(inputs?.chatSessionOptions, inputs?.sessionOptions),
+    pick.agent
+  )
+  const permissionMode = (inputs?.chatSessionOptions ?? inputs?.sessionOptions)?.permissionMode
+  return withAgentCopyOption(
+    copy && permissionMode ? { permissionMode, ...pick.options } : pick.options,
+    copy
+  )
 }
 
 export function canSwitchCreationToChat(entry: PendingWorktreeCreation): boolean {
